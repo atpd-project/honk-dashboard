@@ -10,7 +10,7 @@ import { Icon } from "../components/Icon";
 import { PageHeader } from "../components/PageHeader";
 import { StreamStates } from "../components/StreamBanner";
 import { Badge, Card, IconButton, MenuItem, Spinner, useContextMenu } from "../components/ui";
-import type { Group, GroupItem } from "../gen/daemon/started_service_pb";
+import type { Group, GroupItem } from "../api/types";
 import styles from "./GroupsView.module.css";
 import { cx } from "../lib/cx";
 
@@ -53,20 +53,28 @@ function GroupCard(props: { group: Group }) {
   const runURLTest = () => {
     setTesting(true);
     api
-      .urlTest(group.tag)
+      .urlTest(group.tag, group.id)
       .catch(showError)
       .finally(() => setTesting(false));
   };
 
   const selectItem = (item: GroupItem) => {
-    if (!group.selectable || item.tag === selected) {
+    if (!group.selectable || (item.tag === selected && !group.canOverride)) {
       return;
     }
     setPendingSelection(item.tag);
-    api.selectOutbound(group.tag, item.tag).catch((error: unknown) => {
+    api.selectOutbound(group.tag, item.tag, group.id, item.id).catch((error: unknown) => {
       setPendingSelection(null);
       showError(error);
     });
+  };
+
+  const clearOverride = () => {
+    if (!api.clearGroupOverride) {
+      return;
+    }
+    setPendingSelection(null);
+    api.clearGroupOverride(group.tag, group.id).catch(showError);
   };
 
   return (
@@ -78,10 +86,20 @@ function GroupCard(props: { group: Group }) {
             <span style={{ marginLeft: 8, color: "var(--text-faint)", fontWeight: 500 }}>
               {proxyDisplayType(group.type)}
             </span>
+            {group.overridden && (
+              <span style={{ marginLeft: 8 }}>
+                <Badge tone="medium">{t("Pinned")}</Badge>
+              </span>
+            )}
           </>
         }
         actions={
           <>
+            {group.overridden && api.clearGroupOverride && (
+              <IconButton title={t("Clear override")} onClick={clearOverride}>
+                <Icon name="close" />
+              </IconButton>
+            )}
             <Badge>{group.items.length}</Badge>
             <IconButton title={t("URL test")} onClick={runURLTest} disabled={testing}>
               {testing ? <Spinner /> : <Icon name="speed" />}
@@ -130,7 +148,18 @@ function GroupItemCard(props: { item: GroupItem; selected: boolean; onSelect: ()
   const { t } = useI18n();
   const item = props.item;
   const menu = useContextMenu(
-    <MenuItem icon="speed" onSelect={() => api.urlTest(item.tag).catch(showError)}>
+    <MenuItem
+      icon="speed"
+      onSelect={() =>
+        api
+          .urlTest(
+            item.tag,
+            item.kind === "group" ? item.id : undefined,
+            item.kind === "group" ? undefined : item.id,
+          )
+          .catch(showError)
+      }
+    >
       {t("URL test")}
     </MenuItem>,
   );

@@ -1,4 +1,4 @@
-import type { TailscaleEndpointStatus, TailscalePeer } from "../gen/daemon/started_service_pb";
+import type { TailscaleEndpointStatus, TailscalePeer } from "../api/types";
 
 import { loadStoredJson, saveStoredJson } from "./storage";
 

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 
+import { DaemonApi } from "../api/daemon";
 import {
   formatBitrate,
   natFilteringDescription,
@@ -9,8 +10,16 @@ import {
   proxyDisplayType,
 } from "../api/format";
 import { useStream } from "../api/stream";
+import {
+  ServiceStatusType,
+  type TailscaleEndpointStatus,
+} from "../api/types";
 import { useSupportsCapability } from "../app/capabilities";
 import { navigate, useApi } from "../app/context";
+import type {
+  NetworkQualityTestProgress,
+  STUNTestProgress,
+} from "../gen/daemon/started_service_pb";
 import { useLocalDesktopHost } from "../app/desktop";
 import { useStreamingAction } from "../app/hooks";
 import { useI18n } from "../app/i18n";
@@ -30,12 +39,6 @@ import {
   Spinner,
   Toggle,
 } from "../components/ui";
-import {
-  ServiceStatus_Type,
-  type NetworkQualityTestProgress,
-  type STUNTestProgress,
-  type TailscaleEndpointStatus,
-} from "../gen/daemon/started_service_pb";
 import { useTaildropSendSessions } from "../lib/taildropSend";
 import { allPeers, peerDisplayName, peerSSHAvailable } from "../lib/tailscaleSSH";
 import { useTailscaleSSH } from "./TailscaleSSHConnect";
@@ -47,7 +50,9 @@ export function ToolsView() {
   const api = useApi();
   const { t } = useI18n();
   const serviceStatus = useStream(api.serviceStatus);
-  const started = serviceStatus.data.status?.status === ServiceStatus_Type.STARTED;
+  const started = serviceStatus.data.status?.status === ServiceStatusType.STARTED;
+  const supportsNetworkQuality = useSupportsCapability("networkQuality");
+  const supportsSTUN = useSupportsCapability("stun");
 
   return (
     <div className="page">
@@ -55,17 +60,23 @@ export function ToolsView() {
       <div className="settings-stack">
         {started && <EndpointRows />}
         {started && <UsbipServerRows />}
-        <div>
-          <div className="list-section-title">{t("Network")}</div>
-          <div className="nav-list">
-            <NavRow
-              icon="network_check"
-              title={t("Network Quality")}
-              onClick={() => navigate("tools/network-quality")}
-            />
-            <NavRow icon="swap_horiz" title={t("STUN Test")} onClick={() => navigate("tools/stun")} />
+        {(supportsNetworkQuality || supportsSTUN) && (
+          <div>
+            <div className="list-section-title">{t("Network")}</div>
+            <div className="nav-list">
+              {supportsNetworkQuality && (
+                <NavRow
+                  icon="network_check"
+                  title={t("Network Quality")}
+                  onClick={() => navigate("tools/network-quality")}
+                />
+              )}
+              {supportsSTUN && (
+                <NavRow icon="swap_horiz" title={t("STUN Test")} onClick={() => navigate("tools/stun")} />
+              )}
+            </div>
           </div>
-        </div>
+        )}
         {started && <RuntimeDiagnosticsRows />}
         <DebugRows />
       </div>
@@ -75,19 +86,29 @@ export function ToolsView() {
 
 function RuntimeDiagnosticsRows() {
   const { t } = useI18n();
-  const supported = useSupportsCapability("ebpf");
-  if (!supported) {
+  const supportsEBPF = useSupportsCapability("ebpf");
+  const supportsRoutingTrace = useSupportsCapability("routingTrace");
+  if (!supportsEBPF && !supportsRoutingTrace) {
     return null;
   }
   return (
     <div>
       <div className="list-section-title">{t("Runtime Diagnostics")}</div>
       <div className="nav-list">
-        <NavRow
-          icon="developer_board"
-          title={t("eBPF Diagnostics")}
-          onClick={() => navigate("tools/ebpf")}
-        />
+        {supportsEBPF && (
+          <NavRow
+            icon="developer_board"
+            title={t("eBPF Diagnostics")}
+            onClick={() => navigate("tools/ebpf")}
+          />
+        )}
+        {supportsRoutingTrace && (
+          <NavRow
+            icon="route"
+            title={t("Routing Trace")}
+            onClick={() => navigate("tools/routing-trace")}
+          />
+        )}
       </div>
     </div>
   );
@@ -181,16 +202,15 @@ function EndpointRows() {
       }
     />
   ));
-  if (!supportsVPN) {
+  if (!supportsVPN || !(api instanceof DaemonApi)) {
     return <EndpointsSection rows={tailscaleRows} />;
   }
-  return <OpenVPNAndOpenConnectEndpointRows tailscaleRows={tailscaleRows} />;
+  return <OpenVPNAndOpenConnectEndpointRows api={api} tailscaleRows={tailscaleRows} />;
 }
 
-function OpenVPNAndOpenConnectEndpointRows(props: { tailscaleRows: ReactNode[] }) {
-  const api = useApi();
-  const openConnect = useStream(api.openConnect);
-  const openVPN = useStream(api.openVPN);
+function OpenVPNAndOpenConnectEndpointRows(props: { api: DaemonApi; tailscaleRows: ReactNode[] }) {
+  const openConnect = useStream(props.api.openConnect);
+  const openVPN = useStream(props.api.openVPN);
   const rows = [
     ...props.tailscaleRows,
     ...openConnect.data.endpoints.map((endpoint) => (
@@ -244,16 +264,26 @@ function OpenVPNEndpointRow(props: { tag: string; showTag: boolean }) {
   );
 }
 
+function TaildropEndpointBadge(props: { api: DaemonApi; endpointTag: string; unreadCount: number }) {
+  const hasFailedSend = useTaildropSendSessions(props.api, props.endpointTag).some(
+    (session) => session.error !== "",
+  );
+  if (hasFailedSend) {
+    return <Badge tone="danger">!</Badge>;
+  }
+  if (props.unreadCount > 0) {
+    return <Badge tone="accent">{props.unreadCount}</Badge>;
+  }
+  return null;
+}
+
 function TailscaleEndpointRow(props: { endpoint: TailscaleEndpointStatus; title: string }) {
   const api = useApi();
   const { t } = useI18n();
   const ssh = useTailscaleSSH(props.endpoint.endpointTag);
   const sshPeers = allPeers(props.endpoint).filter(peerSSHAvailable);
   const supportsTaildrop = useSupportsCapability("taildrop");
-  const unreadCount = supportsTaildrop ? props.endpoint.unreadFileCount : 0;
-  const hasFailedSend = useTaildropSendSessions(api, props.endpoint.endpointTag).some(
-    (session) => session.error !== "",
-  );
+  const unreadCount = supportsTaildrop ? (props.endpoint.unreadFileCount ?? 0) : 0;
 
   let connectMenu: ReactNode;
   if (sshPeers.length === 1) {
@@ -275,18 +305,23 @@ function TailscaleEndpointRow(props: { endpoint: TailscaleEndpointStatus; title:
     );
   }
 
+  const detail =
+    api instanceof DaemonApi && supportsTaildrop ? (
+      <TaildropEndpointBadge
+        api={api}
+        endpointTag={props.endpoint.endpointTag}
+        unreadCount={unreadCount}
+      />
+    ) : unreadCount > 0 ? (
+      <Badge tone="accent">{unreadCount}</Badge>
+    ) : undefined;
+
   return (
     <>
       <NavRow
         icon="hub"
         title={props.title}
-        detail={
-          hasFailedSend ? (
-            <Badge tone="danger">!</Badge>
-          ) : unreadCount > 0 ? (
-            <Badge tone="accent">{unreadCount}</Badge>
-          ) : undefined
-        }
+        detail={detail}
         onClick={() =>
           navigate(`tools/tailscale/${encodeURIComponent(props.endpoint.endpointTag)}`)
         }
@@ -299,11 +334,18 @@ function TailscaleEndpointRow(props: { endpoint: TailscaleEndpointStatus; title:
 
 function UsbipServerRows() {
   const api = useApi();
-  const { t } = useI18n();
-  const usbip = useStream(api.usbip);
   const supported = useSupportsCapability("usbip");
+  if (!supported || !(api instanceof DaemonApi)) {
+    return null;
+  }
+  return <UsbipServerRowsContent api={api} />;
+}
+
+function UsbipServerRowsContent(props: { api: DaemonApi }) {
+  const { t } = useI18n();
+  const usbip = useStream(props.api.usbip);
   const servers = usbip.data.servers;
-  if (!supported || !usbip.data.loaded || servers.length === 0) {
+  if (!usbip.data.loaded || servers.length === 0) {
     return null;
   }
   return (
@@ -432,7 +474,7 @@ export function NetworkQualityView() {
   const { t } = useI18n();
   const host = useLocalDesktopHost();
   const serviceStatus = useStream(api.serviceStatus);
-  const started = serviceStatus.data.status?.status === ServiceStatus_Type.STARTED;
+  const started = serviceStatus.data.status?.status === ServiceStatusType.STARTED;
   const standalone = host !== null && !started;
   const [configURL, setConfigURL] = useState(NETWORK_QUALITY_DEFAULT_URL);
   const [outboundTag, setOutboundTag] = useState("");
@@ -457,16 +499,20 @@ export function NetworkQualityView() {
               { configURL, serial, http3, maxRuntimeSeconds: maxRuntime },
               { signal },
             )
-          : api.client.startNetworkQualityTest(
-              {
-                configURL,
-                outboundTag,
-                serial,
-                http3,
-                maxRuntimeSeconds: maxRuntime,
-              },
-              { signal },
-            );
+          : api instanceof DaemonApi
+            ? api.client.startNetworkQualityTest(
+                {
+                  configURL,
+                  outboundTag,
+                  serial,
+                  http3,
+                  maxRuntimeSeconds: maxRuntime,
+                },
+                { signal },
+              )
+            : (() => {
+                throw new Error(t("Network quality test is not supported by this backend."));
+              })();
       for await (const update of updates) {
         setProgress(update);
         if (update.error !== "") {
@@ -608,7 +654,7 @@ export function STUNTestView() {
   const { t } = useI18n();
   const host = useLocalDesktopHost();
   const serviceStatus = useStream(api.serviceStatus);
-  const started = serviceStatus.data.status?.status === ServiceStatus_Type.STARTED;
+  const started = serviceStatus.data.status?.status === ServiceStatusType.STARTED;
   const standalone = host !== null && !started;
   const [server, setServer] = useState(STUN_DEFAULT_SERVER);
   const [outboundTag, setOutboundTag] = useState("");
@@ -627,7 +673,11 @@ export function STUNTestView() {
       const updates =
         host !== null && !started
           ? host.tools.startStandaloneSTUNTest({ server }, { signal })
-          : api.client.startSTUNTest({ server, outboundTag }, { signal });
+          : api instanceof DaemonApi
+            ? api.client.startSTUNTest({ server, outboundTag }, { signal })
+            : (() => {
+                throw new Error(t("STUN test is not supported by this backend."));
+              })();
       for await (const update of updates) {
         setProgress(update);
         if (update.error !== "") {

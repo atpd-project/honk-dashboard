@@ -1,17 +1,26 @@
 import { normalizeServerUrl, type Server } from "../api/config";
-import { DaemonApi } from "../api/daemon";
+import { HonkApi } from "../api/honk";
 
 export async function probeServerReachable(
   server: Server,
-  language: string,
+  _language: string,
   signal: AbortSignal,
 ): Promise<void> {
-  const api = new DaemonApi(server, language);
-  for await (const _ of api.client.subscribeServiceStatus({}, { signal })) {
-    void _;
-    return;
-  }
-  throw new Error("Stream ended without a status message");
+  const api = new HonkApi(server);
+  await Promise.race([
+    api.serverInfo(),
+    new Promise<never>((_, reject) => {
+      if (signal.aborted) {
+        reject(new DOMException("Aborted", "AbortError"));
+        return;
+      }
+      signal.addEventListener(
+        "abort",
+        () => reject(new DOMException("Aborted", "AbortError")),
+        { once: true },
+      );
+    }),
+  ]);
 }
 
 export async function checkServerReachable(

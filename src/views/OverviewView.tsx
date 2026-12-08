@@ -24,7 +24,7 @@ import { Icon } from "../components/Icon";
 import { PageHeader } from "../components/PageHeader";
 import { StreamBanner } from "../components/StreamBanner";
 import { AdaptiveSegmented, Button, Card, DataLine, Dialog, EmptyState, IconButton, Sparkline } from "../components/ui";
-import { ServiceStatus_Type } from "../gen/daemon/started_service_pb";
+import { ServiceStatusType } from "../api/types";
 import { ProfileCard, SystemProxyCard } from "./ProfileViews";
 import styles from "./OverviewView.module.css";
 import { cx } from "../lib/cx";
@@ -39,18 +39,18 @@ export function OverviewView() {
   );
   const [managing, setManaging] = useState(false);
   const statusType = serviceStatus.data.status?.status;
-  const started = statusType === ServiceStatus_Type.STARTED;
+  const started = statusType === ServiceStatusType.STARTED;
 
   let stateLabel: string | null = null;
   if (serviceStatus.phase === "active" && !started) {
     switch (statusType) {
-      case ServiceStatus_Type.STARTING:
+      case ServiceStatusType.STARTING:
         stateLabel = t("Service starting...");
         break;
-      case ServiceStatus_Type.STOPPING:
+      case ServiceStatusType.STOPPING:
         stateLabel = t("Service stopping...");
         break;
-      case ServiceStatus_Type.FATAL:
+      case ServiceStatusType.FATAL:
         stateLabel = t("Service failed to start");
         break;
       default:
@@ -116,7 +116,7 @@ function OverviewCards(props: { config: DashboardCardsConfig; host: DesktopHost 
       case "profile":
         return props.host !== null;
       case "clashMode":
-        return modeList.length > 1;
+        return modeList.length > 0;
       default:
         return true;
     }
@@ -152,14 +152,27 @@ function OverviewCards(props: { config: DashboardCardsConfig; host: DesktopHost 
         return (
           <Card key={card} icon="bug_report" title={t("Status")} wide={wide}>
             <DataLine label={t("Memory")} value={current ? formatMemoryBytes(current.memory) : "..."} />
-            <DataLine label={t("Goroutines")} value={current ? current.goroutines : "..."} />
+            {current?.cpuPercent !== null && current?.cpuPercent !== undefined ? (
+              <DataLine label="CPU" value={`${current.cpuPercent.toFixed(1)}%`} />
+            ) : (
+              <DataLine label={t("Goroutines")} value={current ? current.goroutines : "..."} />
+            )}
           </Card>
         );
       case "connections":
         return (
           <Card key={card} icon="cable" title={t("Connections")} wide={wide}>
-            <DataLine label={t("Inbound")} value={current ? current.connectionsIn : "..."} />
-            <DataLine label={t("Outbound")} value={current ? current.connectionsOut : "..."} />
+            {current?.cpuPercent !== undefined ? (
+              <>
+                <DataLine label="TCP" value={current ? current.connectionsIn : "..."} />
+                <DataLine label="UDP" value={current ? current.connectionsOut : "..."} />
+              </>
+            ) : (
+              <>
+                <DataLine label={t("Inbound")} value={current ? current.connectionsIn : "..."} />
+                <DataLine label={t("Outbound")} value={current ? current.connectionsOut : "..."} />
+              </>
+            )}
           </Card>
         );
       case "systemProxy":
@@ -168,7 +181,7 @@ function OverviewCards(props: { config: DashboardCardsConfig; host: DesktopHost 
         }
         return <SystemProxyCard key={card} host={props.host} />;
       case "clashMode":
-        if (modeList.length <= 1) {
+        if (modeList.length === 0) {
           return null;
         }
         return (

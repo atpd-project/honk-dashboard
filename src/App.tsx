@@ -9,8 +9,9 @@ import {
 } from "./api/config";
 import { DaemonApi } from "./api/daemon";
 import { formatDateTime, formatUptime, isHttpUrl } from "./api/format";
+import { HonkApi } from "./api/honk";
 import { isTerminalCode, useStream, type StreamStore } from "./api/stream";
-import { ServiceStatus_Type, type DeprecatedWarning } from "./gen/daemon/started_service_pb";
+import { ServiceStatusType, type DashboardApi, type DeprecatedWarning } from "./api/types";
 import { CapabilitiesContext, makeCapabilities } from "./app/capabilities";
 import {
   ApiContext,
@@ -99,6 +100,7 @@ import {
 import { SetupView } from "./views/SetupView";
 import { UpdatesGate } from "./views/UpdateViews";
 import { NetworkQualityView, STUNTestView, ToolsView } from "./views/ToolsView";
+import { RoutingTraceView } from "./views/RoutingTraceView";
 import { TaildropNavBadge, TaildropSendRequestDialog, TaildropView } from "./views/TaildropView";
 import { TailscaleEndpointView } from "./views/TailscaleView";
 import { TailscaleSSHView } from "./views/TerminalView";
@@ -117,6 +119,7 @@ export type Route =
   | { page: "tools/network-quality" }
   | { page: "tools/stun" }
   | { page: "tools/ebpf" }
+  | { page: "tools/routing-trace" }
   | { page: "tools/tailscale"; tag: string }
   | { page: "tools/tailscale/ssh"; tag: string; peerID: string; username: string; terminalType: string }
   | { page: "tools/tailscale/taildrop"; tag: string }
@@ -179,6 +182,8 @@ function routeFromHash(locationHash: string): Route {
           return { page: "tools/stun" };
         case "ebpf":
           return { page: "tools/ebpf" };
+        case "routing-trace":
+          return { page: "tools/routing-trace" };
         case "tailscale":
           if (segments[3] === "ssh" && segments[4]) {
             return {
@@ -293,6 +298,7 @@ function isStartedOnlyToolsSubpage(page: string): boolean {
   return (
     page.startsWith("tools/tailscale") ||
     page === "tools/ebpf" ||
+    page === "tools/routing-trace" ||
     page.startsWith("tools/usbip") ||
     page.startsWith("tools/openconnect") ||
     page.startsWith("tools/openvpn")
@@ -325,6 +331,8 @@ function routeTitle(route: Route, t: Translate, language: string): string {
       return t("STUN Test");
     case "tools/ebpf":
       return t("eBPF Diagnostics");
+    case "tools/routing-trace":
+      return t("Routing Trace");
     case "tools/tailscale":
       return route.tag !== "" ? t("Tailscale: {tag}", { tag: route.tag }) : "Tailscale";
     case "tools/tailscale/ssh":
@@ -671,11 +679,11 @@ function Shell(props: ShellProps) {
   const host = useDesktopHost();
   const { language } = useI18n();
   const [generation, setGeneration] = useState(0);
-  const api = useMemo(
+  const api = useMemo<DashboardApi>(
     () =>
       host !== null && props.desktopLocal === true
-        ? new DaemonApi(props.server, language, host.transport)
-        : new DaemonApi(props.server, language),
+        ? (new DaemonApi(props.server, language, host.transport) as unknown as DashboardApi)
+        : new HonkApi(props.server),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [props.server, host, props.desktopLocal, language, generation],
   );
@@ -703,7 +711,7 @@ function ShellContent(props: ShellProps & { onRetry: () => void }) {
 
   const serviceStatusType = serviceStatus.data.status?.status;
   const fatalError =
-    serviceStatusType === ServiceStatus_Type.FATAL
+    serviceStatusType === ServiceStatusType.FATAL
       ? serviceStatus.data.status?.errorMessage || t("Service failed to start")
       : null;
   useEffect(() => {
@@ -756,7 +764,7 @@ function ShellContent(props: ShellProps & { onRetry: () => void }) {
   const reachable = serviceStatus.phase === "active";
   const serverInfo = useUnaryOnce(() => api.serverInfo(), reachable);
   const capabilities = useMemo(
-    () => makeCapabilities(serverInfo?.apiVersion ?? null),
+    () => makeCapabilities(serverInfo ?? null),
     [serverInfo],
   );
 
@@ -764,7 +772,7 @@ function ShellContent(props: ShellProps & { onRetry: () => void }) {
     setMenuOpen(false);
   }, [route]);
 
-  const started = serviceStatusType === ServiceStatus_Type.STARTED;
+  const started = serviceStatusType === ServiceStatusType.STARTED;
   const hasGroups = started && groups.data.loaded && groups.data.groups.length > 0;
   const known = serviceStatus.phase !== "connecting" || serviceStatus.data.status !== null;
 
@@ -777,6 +785,13 @@ function ShellContent(props: ShellProps & { onRetry: () => void }) {
       (route.page === "groups" && (!started || (groupsKnown && !hasGroups))) ||
       (route.page === "connections" && !started) ||
       (isStartedOnlyToolsSubpage(route.page) && !started) ||
+      (route.page === "tools/network-quality" &&
+        capabilities.ready &&
+        !capabilities.supports("networkQuality")) ||
+      (route.page === "tools/stun" && capabilities.ready && !capabilities.supports("stun")) ||
+      (route.page === "tools/routing-trace" &&
+        capabilities.ready &&
+        !capabilities.supports("routingTrace")) ||
       (route.page === "tools/usbip" && capabilities.ready && !capabilities.supports("usbip")) ||
       (route.page === "tools/ebpf" && capabilities.ready && !capabilities.supports("ebpf")) ||
       (route.page === "tools/tailscale/taildrop" &&
@@ -882,6 +897,7 @@ function ShellContent(props: ShellProps & { onRetry: () => void }) {
       {route.page === "tools/network-quality" && <NetworkQualityView />}
       {route.page === "tools/stun" && <STUNTestView />}
       {route.page === "tools/ebpf" && <EBPFView />}
+      {route.page === "tools/routing-trace" && <RoutingTraceView />}
       {route.page === "tools/tailscale" && <TailscaleEndpointView tag={route.tag} />}
       {route.page === "tools/tailscale/taildrop" && <TaildropView tag={route.tag} />}
       {route.page === "tools/usbip" && <UsbipView tag={route.tag} />}
@@ -951,7 +967,7 @@ function ShellContent(props: ShellProps & { onRetry: () => void }) {
             >
               <Icon name={menuOpen ? "close" : "menu"} size={18} />
             </IconButton>
-            <div className={styles.mobileTopbarBrand}>sing-box</div>
+            <div className={styles.mobileTopbarBrand}>honk</div>
           </header>
         )}
         {menuOpen && (
@@ -966,7 +982,7 @@ function ShellContent(props: ShellProps & { onRetry: () => void }) {
           <nav className={styles.sidebar}>
             <div className={styles.sidebarTitlebar} />
             <div className={styles.sidebarBrand}>
-              sing-box
+              honk
               {serverInfo && <span className={styles.sidebarBrandVersion}>{serverInfo.version}</span>}
             </div>
             {started ? (
@@ -983,7 +999,7 @@ function ShellContent(props: ShellProps & { onRetry: () => void }) {
         ) : (
           <nav className={cx(styles.sidebar, menuOpen && styles.open)}>
             <div className={styles.sidebarBrand}>
-              sing-box
+              honk
               {serverInfo && <span className={styles.sidebarBrandVersion}>{serverInfo.version}</span>}
             </div>
             {navItem("overview", t("Overview"), "dashboard", route.page === "overview")}
@@ -1010,7 +1026,7 @@ function ShellContent(props: ShellProps & { onRetry: () => void }) {
                     title="Tailscale"
                     taggedTitle={t("Tailscale: {tag}", { tag: route.tag })}
                   />
-                ) : route.page === "tools/usbip" ? (
+                ) : route.page === "tools/usbip" && api instanceof DaemonApi ? (
                   <EndpointToolbarTitle
                     stream={api.usbip}
                     count={(data) => data.servers.length}
@@ -1018,7 +1034,7 @@ function ShellContent(props: ShellProps & { onRetry: () => void }) {
                     title="USB/IP"
                     taggedTitle={t("USB/IP: {tag}", { tag: route.tag })}
                   />
-                ) : route.page === "tools/openconnect" ? (
+                ) : route.page === "tools/openconnect" && api instanceof DaemonApi ? (
                   <EndpointToolbarTitle
                     stream={api.openConnect}
                     count={(data) => data.endpoints.length}
@@ -1026,7 +1042,7 @@ function ShellContent(props: ShellProps & { onRetry: () => void }) {
                     title="OpenConnect"
                     taggedTitle={`OpenConnect: ${route.tag}`}
                   />
-                ) : route.page === "tools/openvpn" ? (
+                ) : route.page === "tools/openvpn" && api instanceof DaemonApi ? (
                   <EndpointToolbarTitle
                     stream={api.openVPN}
                     count={(data) => data.endpoints.length}

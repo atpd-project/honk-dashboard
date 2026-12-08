@@ -1,15 +1,29 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
-import type { DaemonApi } from "../api/daemon";
+import { DaemonApi } from "../api/daemon";
+import type { DashboardApi } from "../api/types";
 import { loadStoredString, removeStoredValue, saveStoredString } from "../lib/storage";
 import { useLatestRef } from "./useLatest";
 
-export const ApiContext = createContext<DaemonApi | null>(null);
+export const ApiContext = createContext<DashboardApi | null>(null);
 
-export function useApi(): DaemonApi {
+export function useApi(): DashboardApi {
   const api = useContext(ApiContext);
   if (!api) {
     throw new Error("missing api context");
+  }
+  return api;
+}
+
+export function useDaemonApi(): DaemonApi | null {
+  const api = useApi();
+  return api instanceof DaemonApi ? api : null;
+}
+
+export function useRequiredDaemonApi(): DaemonApi {
+  const api = useApi();
+  if (!(api instanceof DaemonApi)) {
+    throw new Error("desktop daemon api required");
   }
   return api;
 }

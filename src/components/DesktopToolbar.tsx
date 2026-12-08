@@ -10,7 +10,7 @@ import { useDesktopProfiles } from "../app/desktop";
 import { showError } from "../app/errorStore";
 import { useUnaryOnce } from "../app/hooks";
 import { useI18n } from "../app/i18n";
-import { ServiceStatus_Type } from "../gen/daemon/started_service_pb";
+import { ServiceStatusType } from "../api/types";
 import { Icon } from "./Icon";
 import { IconButton, Select, Spinner } from "./ui";
 import styles from "./DesktopToolbar.module.css";
@@ -74,10 +74,10 @@ export function DesktopServiceControls(props: { host: DesktopHost }) {
   const { profiles } = useDesktopProfiles(host);
   const [busy, setBusy] = useState(false);
 
-  const statusType = serviceStatus.data.status?.status ?? ServiceStatus_Type.IDLE;
-  const started = statusType === ServiceStatus_Type.STARTED;
+  const statusType = serviceStatus.data.status?.status ?? ServiceStatusType.IDLE;
+  const started = statusType === ServiceStatusType.STARTED;
   const transitioning =
-    statusType === ServiceStatus_Type.STARTING || statusType === ServiceStatus_Type.STOPPING;
+    statusType === ServiceStatusType.STARTING || statusType === ServiceStatusType.STOPPING;
 
   const run = (action: () => Promise<void>) => {
     setBusy(true);
@@ -122,7 +122,7 @@ export function DesktopRemoteControls(props: { onDisconnect: () => void }) {
   const api = useApi();
   const { t } = useI18n();
   const serviceStatus = useStream(api.serviceStatus);
-  const started = serviceStatus.data.status?.status === ServiceStatus_Type.STARTED;
+  const started = serviceStatus.data.status?.status === ServiceStatusType.STARTED;
 
   return (
     <div className={styles.toolbarService}>

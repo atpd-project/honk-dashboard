@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { createServerId, normalizeServerUrl, type Server } from "../api/config";
-import { DaemonApi } from "../api/daemon";
+import { HonkApi } from "../api/honk";
 import { useDiagnosedConnectError } from "../app/connectError";
 import type { AccentPreference, ThemePreference } from "../app/context";
 import { LanguageSelect, useI18n, type Translate } from "../app/i18n";
@@ -20,16 +20,23 @@ const AUTODETECT_TIMEOUT_MS = 8000;
 
 async function testConnection(
   server: Server,
-  language: string,
+  _language: string,
   signal: AbortSignal,
   t: Translate,
 ): Promise<void> {
-  const api = new DaemonApi(server, language);
-  for await (const _ of api.client.subscribeServiceStatus({}, { signal })) {
-    void _;
-    return;
-  }
-  throw new Error(t("Stream ended without a status message"));
+  const api = new HonkApi(server);
+  await Promise.race([
+    api.serverInfo(),
+    new Promise<never>((_, reject) => {
+      if (signal.aborted) {
+        reject(new Error(t("Stream ended without a status message")));
+        return;
+      }
+      signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), {
+        once: true,
+      });
+    }),
+  ]);
 }
 
 export function SetupView(props: {

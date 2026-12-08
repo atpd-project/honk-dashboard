@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
+import type { DaemonApi } from "../api/daemon";
 import { formatRelativeTime, type DelayTone } from "../api/format";
 import { useStream } from "../api/stream";
-import { useApi, useNow } from "../app/context";
+import { useDaemonApi, useNow, useRequiredDaemonApi } from "../app/context";
 import { useDesktopHost } from "../app/desktop";
 import { showError } from "../app/errorStore";
 import { useI18n } from "../app/i18n";
@@ -19,7 +20,15 @@ import { ToolsPageHeader } from "./ToolsView";
 import styles from "./OpenConnectView.module.css";
 
 export function OpenConnectView(props: { tag: string }) {
-  const api = useApi();
+  const api = useDaemonApi();
+  if (!api) {
+    return null;
+  }
+  return <OpenConnectViewInner api={api} tag={props.tag} />;
+}
+
+function OpenConnectViewInner(props: { api: DaemonApi; tag: string }) {
+  const api = props.api;
   const { t } = useI18n();
   const status = useStream(api.openConnect);
   const endpoint = status.data.endpoints.find(
@@ -130,7 +139,7 @@ function BrowserChallenge(props: {
   challengeID: string;
   request: OpenConnectBrowserRequest;
 }) {
-  const api = useApi();
+  const api = useRequiredDaemonApi();
   const desktop = useDesktopHost();
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
@@ -268,7 +277,7 @@ function AuthForm(props: {
   challenge: OpenConnectAuthChallenge;
   form: OpenConnectAuthForm;
 }) {
-  const api = useApi();
+  const api = useRequiredDaemonApi();
   const { t } = useI18n();
   const idPrefix = useId();
   const [phase, setPhase] = useState<"idle" | "submitting" | "submitted">(

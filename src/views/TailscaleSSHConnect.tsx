@@ -4,7 +4,7 @@ import { navigate, useIsMobile } from "../app/context";
 import { useDesktopHost } from "../app/desktop";
 import { useI18n } from "../app/i18n";
 import { Button, Dialog, Field, Toggle } from "../components/ui";
-import type { TailscalePeer } from "../gen/daemon/started_service_pb";
+import type { TailscalePeer } from "../api/types";
 import {
   buildSSHSession,
   loadSSHPrefs,

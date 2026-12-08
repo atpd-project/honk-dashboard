@@ -5,7 +5,8 @@ import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 
 import { useStream } from "../api/stream";
-import { useApi, useIsMobile } from "../app/context";
+import type { TailscalePeer } from "../api/types";
+import { useApi, useDaemonApi, useIsMobile } from "../app/context";
 import { useDesktopHost } from "../app/desktop";
 import { showError } from "../app/errorStore";
 import { useKeyboardInset, useTerminalConfig } from "../app/hooks";
@@ -25,10 +26,7 @@ import {
   type Modifiers,
   type TerminalKey,
 } from "../lib/terminalKeys";
-import {
-  StartedService,
-  type TailscalePeer,
-} from "../gen/daemon/started_service_pb";
+import { StartedService } from "../gen/daemon/started_service_pb";
 import {
   allPeers,
   buildSSHSession,
@@ -363,7 +361,7 @@ function TerminalSession(props: {
   onTitleChange: (title: string) => void;
   onExit: (clean: boolean) => void;
 }) {
-  const api = useApi();
+  const api = useDaemonApi();
   const desktop = useDesktopHost();
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -467,6 +465,9 @@ function TerminalSession(props: {
     };
     host.addEventListener("contextmenu", handleContextMenu);
 
+    if (!api) {
+      return;
+    }
     let ready = false;
     let lastStatus: string | null = null;
     const stream = api.openBidirectionalStream(

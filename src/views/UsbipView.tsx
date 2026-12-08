@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
 
+import type { DaemonApi } from "../api/daemon";
 import { type DelayTone } from "../api/format";
 import { useStream } from "../api/stream";
-import { useApi, useIsMobile, useNavigationGuard } from "../app/context";
+import { useDaemonApi, useIsMobile, useNavigationGuard } from "../app/context";
 import { showError } from "../app/errorStore";
 import { useDismiss } from "../app/hooks";
 import { useI18n, type MessageKey, type Translate } from "../app/i18n";
@@ -40,7 +41,15 @@ import styles from "./UsbipView.module.css";
 import { cx } from "../lib/cx";
 
 export function UsbipView(props: { tag: string }) {
-  const api = useApi();
+  const api = useDaemonApi();
+  if (!api) {
+    return null;
+  }
+  return <UsbipViewInner api={api} tag={props.tag} />;
+}
+
+function UsbipViewInner(props: { api: DaemonApi; tag: string }) {
+  const api = props.api;
   const { t } = useI18n();
   const isMobile = useIsMobile();
   const usbip = useStream(api.usbip);

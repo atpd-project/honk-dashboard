@@ -28,11 +28,8 @@ import {
   Sparkline,
   StateDot,
 } from "../components/ui";
-import type {
-  TailscaleEndpointStatus,
-  TailscalePeer,
-  TailscalePingResponse,
-} from "../gen/daemon/started_service_pb";
+import type { TailscaleEndpointStatus, TailscalePeer } from "../api/types";
+import { DaemonApi } from "../api/daemon";
 import { cx } from "../lib/cx";
 import { allPeers, loadSSHPrefs, peerDisplayName } from "../lib/tailscaleSSH";
 import { useTaildropSendSessions } from "../lib/taildropSend";
@@ -51,14 +48,20 @@ export function TailscaleEndpointView(props: { tag: string }) {
   const [authQROpen, setAuthQROpen] = useState(false);
   const ssh = useTailscaleSSH(props.tag);
   const taildropSupported = useSupportsCapability("taildrop");
+  const sshSupported = useSupportsCapability("tailscaleSSH");
   const taildrop = useTaildropSend(props.tag);
-  const taildropSessions = useTaildropSendSessions(api, props.tag);
-  const taildropSending = taildropSessions.length > 0;
-  const taildropFailed = taildropSessions.some((session) => session.error !== "");
+  const taildropSessions = useTaildropSendSessions(
+    api instanceof DaemonApi ? api : (null as unknown as DaemonApi),
+    props.tag,
+  );
+  const taildropSending = taildropSupported && taildropSessions.length > 0;
+  const taildropFailed = taildropSupported && taildropSessions.some((session) => session.error !== "");
 
   const endpoint = tailscale.data.endpoints.find((entry) => entry.endpointTag === props.tag);
   const peers = allPeers(endpoint);
-  const exitNodeCandidates = peers.filter((peer) => peer.exitNodeOption);
+  const exitNodeCandidates = peers.filter(
+    (peer) => peer.exitNodeOption || (api.tailscaleReauth !== undefined && peer.online),
+  );
   const running = endpoint?.backendState === "Running";
   const detailPeer =
     peerDetail === "self"
@@ -163,7 +166,11 @@ export function TailscaleEndpointView(props: { tag: string }) {
               endpoint={endpoint}
               canSendFiles={canSendFiles}
               onShowPeer={setPeerDetail}
-              onConnectSSH={ssh.connect}
+              onConnectSSH={
+                sshSupported
+                  ? (peer) => ssh.connect(peer)
+                  : undefined
+              }
               onSendFiles={taildrop.send}
             />
           )}
@@ -210,6 +217,7 @@ function StatusCard(props: {
   onOpenAuthQR: () => void;
   onOpenTaildrop: () => void;
 }) {
+  const api = useApi();
   const { t } = useI18n();
   const endpoint = props.endpoint;
   const running = endpoint.backendState === "Running";
@@ -278,6 +286,15 @@ function StatusCard(props: {
               />
             </>
           )}
+          {api.tailscaleReauth && (
+            <NavLine
+              icon="sync"
+              label={t("Reauthenticate")}
+              onClick={() => {
+                void api.tailscaleReauth?.(endpoint.endpointTag).catch(showError);
+              }}
+            />
+          )}
         </NavLines>
       </Card>
     </div>
@@ -288,7 +305,7 @@ function PeerSections(props: {
   endpoint: TailscaleEndpointStatus;
   canSendFiles: (peer: TailscalePeer) => boolean;
   onShowPeer: (id: string) => void;
-  onConnectSSH: (peer: TailscalePeer) => void;
+  onConnectSSH?: (peer: TailscalePeer) => void;
   onSendFiles: (peer: TailscalePeer, files: File[]) => void;
 }) {
   const groups = props.endpoint.userGroups.flatMap((group) =>
@@ -307,8 +324,11 @@ function PeerSections(props: {
                 peer={peer}
                 onOpen={() => props.onShowPeer(peer.stableID)}
                 onConnectSSH={
-                  peer.online && peer.sshHostKeys.length > 0 && peer.tailscaleIPs.length > 0
-                    ? () => props.onConnectSSH(peer)
+                  props.onConnectSSH &&
+                  peer.online &&
+                  peer.sshHostKeys.length > 0 &&
+                  peer.tailscaleIPs.length > 0
+                    ? () => props.onConnectSSH!(peer)
                     : undefined
                 }
                 onSendFiles={
@@ -377,6 +397,7 @@ function PeerRow(props: {
             {peer.exitNode && <Badge tone="info">{t("Exit node")}</Badge>}
             {peer.expired && <Badge tone="danger">{t("Expired")}</Badge>}
             {!peer.expired &&
+              peer.keyExpiry !== undefined &&
               peer.keyExpiry > 0n &&
               Number(peer.keyExpiry) * 1000 - now < 30 * 86400_000 && (
                 <Badge>
@@ -485,7 +506,7 @@ function PeerDetailBody(props: {
         {ipv6 && <DataLine label="IPv6" value={<CopyValue value={ipv6} />} />}
       </DetailSection>
 
-      {!props.isSelf && peer.online && (
+      {!props.isSelf && peer.online && api instanceof DaemonApi && (
         <PingSection endpoint={props.endpoint} peer={peer} />
       )}
 
@@ -498,12 +519,16 @@ function PeerDetailBody(props: {
 
       <DetailSection title={t("Details")}>
         {peer.os !== "" && <DataLine label={t("OS")} value={peer.os} />}
+        {peer.route && <DataLine label="Route" value={peer.route} mono />}
+        {peer.directRttMs != null && (
+          <DataLine label="Direct RTT" value={`${peer.directRttMs} ms`} mono />
+        )}
         <DataLine
           label={t("Key expiry")}
           value={
             peer.expired
               ? t("Expired")
-              : peer.keyExpiry > 0n
+              : peer.keyExpiry !== undefined && peer.keyExpiry > 0n
                 ? formatRelativeTime(Number(peer.keyExpiry) * 1000, now, language)
                 : t("Disabled")
           }
@@ -538,10 +563,17 @@ function PeerDetailBody(props: {
 }
 
 function PingSection(props: { endpoint: TailscaleEndpointStatus; peer: TailscalePeer }) {
-  const api = useApi();
+  const api = useApi() as unknown as DaemonApi;
   const { t } = useI18n();
   const [history, setHistory] = useState<number[]>([]);
-  const [latest, setLatest] = useState<TailscalePingResponse | null>(null);
+  const [latest, setLatest] = useState<{
+    error: string;
+    latencyMs: number;
+    isDirect: boolean;
+    peerRelay: string;
+    derpRegionCode: string;
+    endpoint: string;
+  } | null>(null);
   const { running, error, reportError, start: startAction, stop } = useStreamingAction();
 
   const start = () =>
@@ -626,12 +658,16 @@ function ExitNodePicker(props: {
   const api = useApi();
   const { t } = useI18n();
   const [search, setSearch] = useState("");
-  const current = props.endpoint.exitNode?.stableID ?? "";
+  const current =
+    props.endpoint.exitNode?.stableID ?? props.endpoint.exitNode?.hostName ?? "";
 
   const select = (stableID: string) => {
     void api.setTailscaleExitNode(props.endpoint.endpointTag, stableID).catch(showError);
     props.onClose();
   };
+
+  const isSelected = (peer: TailscalePeer) =>
+    current !== "" && (current === peer.stableID || current === peer.hostName);
 
   const query = search.trim().toLowerCase();
   const filtered = props.candidates.filter(
@@ -662,11 +698,16 @@ function ExitNodePicker(props: {
         )}
       </button>
       {filtered.map((peer) => (
-        <button type="button" className="peer-row" key={peer.stableID} onClick={() => select(peer.stableID)}>
+        <button
+          type="button"
+          className="peer-row"
+          key={peer.stableID}
+          onClick={() => select(api.tailscaleReauth ? peer.hostName : peer.stableID)}
+        >
           <StateDot tone={peer.online ? "good" : undefined} />
           <span className="peer-name">{peerDisplayName(peer)}</span>
           <span className="peer-address">{peer.tailscaleIPs[0] ?? ""}</span>
-          {current === peer.stableID && (
+          {isSelected(peer) && (
             <span className="badges">
               <Icon name="check" size={14} />
             </span>

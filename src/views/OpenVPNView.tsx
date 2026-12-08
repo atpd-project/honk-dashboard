@@ -1,8 +1,9 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 
+import type { DaemonApi } from "../api/daemon";
 import { formatRelativeTime, isHttpUrl, type DelayTone } from "../api/format";
 import { useStream } from "../api/stream";
-import { useApi, useNow } from "../app/context";
+import { useDaemonApi, useNow, useRequiredDaemonApi } from "../app/context";
 import { showError } from "../app/errorStore";
 import { useI18n } from "../app/i18n";
 import { StreamStates } from "../components/StreamBanner";
@@ -25,7 +26,15 @@ import { ToolsPageHeader } from "./ToolsView";
 import styles from "./OpenVPNView.module.css";
 
 export function OpenVPNView(props: { tag: string }) {
-  const api = useApi();
+  const api = useDaemonApi();
+  if (!api) {
+    return null;
+  }
+  return <OpenVPNViewInner api={api} tag={props.tag} />;
+}
+
+function OpenVPNViewInner(props: { api: DaemonApi; tag: string }) {
+  const api = props.api;
   const { t } = useI18n();
   const status = useStream(api.openVPN);
   const endpoint = status.data.endpoints.find(
@@ -172,7 +181,7 @@ function ChallengeForm(props: {
   endpointTag: string;
   challenge: OpenVPNChallenge;
 }) {
-  const api = useApi();
+  const api = useRequiredDaemonApi();
   const { t } = useI18n();
   const idPrefix = useId();
   const [phase, setPhase] = useState<"idle" | "submitting" | "submitted">(

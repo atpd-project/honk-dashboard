@@ -1,7 +1,7 @@
 import { Code } from "@connectrpc/connect";
 import { memo, useMemo, useState } from "react";
 
-import type { ConnectionRow } from "../api/daemon";
+import type { ConnectionRow } from "../api/types";
 import { formatBytes, formatClockTime, formatDateTime, formatDurationMs } from "../api/format";
 import { useStream } from "../api/stream";
 import {
@@ -237,7 +237,9 @@ function plainMatch(row: ConnectionRow, query: string): boolean {
     connection.destination.toLowerCase().includes(query) ||
     connection.domain.toLowerCase().includes(query) ||
     connection.source.toLowerCase().includes(query) ||
-    connection.outbound.toLowerCase().includes(query)
+    connection.outbound.toLowerCase().includes(query) ||
+    connection.rule.toLowerCase().includes(query) ||
+    (connection.processInfo?.processPath.toLowerCase().includes(query) ?? false)
   );
 }
 
@@ -284,7 +286,9 @@ const ConnectionRowView = memo(function ConnectionRowView(props: {
         )}
         <div className={styles.right}>
           <span>
-            {connection.inboundType}/{connection.inbound}
+            {connection.processInfo?.processPath
+              ? connection.processInfo.processPath
+              : `${connection.inboundType}/${connection.inbound}`}
           </span>
           <span>{active ? (chain[0] ?? connection.outbound) : chain.join(" / ")}</span>
         </div>
@@ -333,7 +337,11 @@ function ConnectionDetailBody(props: { row: ConnectionRow; onClose: () => void }
         <DetailSection title={t("Process")}>
           <Line
             label={t("Process")}
-            value={`${connection.processInfo.processPath} (${connection.processInfo.processId})`}
+            value={
+              connection.processInfo.processId > 0
+                ? `${connection.processInfo.processPath} (${connection.processInfo.processId})`
+                : connection.processInfo.processPath
+            }
           />
           <Line label={t("User")} value={connection.processInfo.userName} />
         </DetailSection>

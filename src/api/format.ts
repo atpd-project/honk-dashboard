@@ -156,10 +156,18 @@ const PROXY_DISPLAY_TYPES: Record<string, string> = {
   vless: "VLESS",
   tuic: "TUIC",
   hysteria2: "Hysteria2",
+  hy2: "Hysteria2",
+  snell: "Snell",
   anytls: "AnyTLS",
   tailscale: "Tailscale",
   selector: "Selector",
   urltest: "URLTest",
+  url_test: "URLTest",
+  score: "Score",
+  load_balance: "LoadBalance",
+  fallback: "Fallback",
+  group: "Group",
+  node: "Node",
 };
 
 export function proxyDisplayType(type: string): string {

@@ -1,9 +1,15 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import type { DaemonApi } from "../api/daemon";
+import { DaemonApi } from "../api/daemon";
 import { formatBytes, formatRelativeTime } from "../api/format";
 import { isTerminalCode, StreamStore, useStream } from "../api/stream";
-import { navigate, useApi, useNow } from "../app/context";
+import { ServiceStatusType, type TailscalePeer } from "../api/types";
+import {
+  navigate,
+  useDaemonApi,
+  useNow,
+  useRequiredDaemonApi,
+} from "../app/context";
 import {
   useDesktopHost,
   useLocalDesktopHost,
@@ -27,10 +33,8 @@ import {
   StateDot,
 } from "../components/ui";
 import {
-  ServiceStatus_Type,
   type TaildropFile,
   type TaildropReceivingFile,
-  type TailscalePeer,
 } from "../gen/daemon/started_service_pb";
 import { canShareFiles, shareError, shareFile } from "../lib/sharing";
 import {
@@ -74,11 +78,18 @@ export function taildropPath(tag: string): string {
 }
 
 export function TaildropNavBadge() {
-  const api = useApi();
-  const tailscale = useStream(api.tailscale);
-  const failed = useTaildropSendFailures(api);
+  const api = useDaemonApi();
+  if (!api) {
+    return null;
+  }
+  return <TaildropNavBadgeInner api={api} />;
+}
+
+function TaildropNavBadgeInner(props: { api: DaemonApi }) {
+  const tailscale = useStream(props.api.tailscale);
+  const failed = useTaildropSendFailures(props.api);
   const count = tailscale.data.endpoints.reduce(
-    (total, endpoint) => total + endpoint.unreadFileCount,
+    (total, endpoint) => total + (endpoint.unreadFileCount ?? 0),
     0,
   );
   if (failed.length > 0) {
@@ -97,7 +108,15 @@ interface TaildropInboxData {
 }
 
 export function TaildropView(props: { tag: string }) {
-  const api = useApi();
+  const api = useDaemonApi();
+  if (!api) {
+    return null;
+  }
+  return <TaildropViewInner api={api} tag={props.tag} />;
+}
+
+function TaildropViewInner(props: { api: DaemonApi; tag: string }) {
+  const api = props.api;
   const { t } = useI18n();
   const now = useNow(30_000);
   const store = useMemo(
@@ -372,7 +391,7 @@ function openInBrowser(content: Blob) {
 let downloadSequence = 0;
 
 function InboxRow(props: { endpointTag: string; file: TaildropFile; now: number }) {
-  const api = useApi();
+  const api = useRequiredDaemonApi();
   const host = useDesktopHost();
   const localHost = useLocalDesktopHost();
   const { t, language } = useI18n();
@@ -512,13 +531,13 @@ function InboxRow(props: { endpointTag: string; file: TaildropFile; now: number 
 }
 
 export function useTaildropSend(tag: string) {
-  const api = useApi();
+  const api = useDaemonApi();
   const host = useLocalDesktopHost();
   const inputRef = useRef<HTMLInputElement>(null);
   const targetRef = useRef<TailscalePeer | null>(null);
 
   const send = (peer: TailscalePeer, files: File[]) => {
-    if (files.length === 0) {
+    if (!api || files.length === 0) {
       return;
     }
     if (host !== null) {
@@ -582,12 +601,26 @@ function SendRequestFlow(props: {
   files: DesktopTaildropFile[];
   onClose: () => void;
 }) {
-  const api = useApi();
+  const api = useDaemonApi();
   const { t } = useI18n();
+  if (!api) {
+    return null;
+  }
+  return <SendRequestFlowInner {...props} api={api} t={t} />;
+}
+
+function SendRequestFlowInner(props: {
+  api: DaemonApi;
+  host: DesktopHost;
+  files: DesktopTaildropFile[];
+  onClose: () => void;
+  t: ReturnType<typeof useI18n>["t"];
+}) {
+  const { api, t } = props;
   const serviceStatus = useStream(api.serviceStatus);
   const tailscale = useStream(api.tailscale);
 
-  const started = serviceStatus.data.status?.status === ServiceStatus_Type.STARTED;
+  const started = serviceStatus.data.status?.status === ServiceStatusType.STARTED;
   const targets = tailscale.data.endpoints
     .filter((endpoint) => endpoint.canShareFiles)
     .map((endpoint) => ({

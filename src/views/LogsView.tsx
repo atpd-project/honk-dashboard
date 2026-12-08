@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
-import type { LogEntry } from "../api/daemon";
+import { LogLevel, type LogEntry } from "../api/types";
 import { pad2 } from "../api/format";
 import { isTerminalCode, useStream } from "../api/stream";
 import { useApi } from "../app/context";
@@ -12,7 +12,6 @@ import { Icon } from "../components/Icon";
 import { PageHeader } from "../components/PageHeader";
 import { StreamErrorBanner } from "../components/StreamBanner";
 import { EmptyState, IconButton, MenuItem, OthersMenu, SearchInput, Spinner, SubMenu } from "../components/ui";
-import { LogLevel } from "../gen/daemon/started_service_pb";
 import { ansiColorCss, parseAnsi, parseCssColor, stripAnsi, type Rgb } from "../lib/ansi";
 import { canShare, shareError, shareFile } from "../lib/sharing";
 import styles from "./LogsView.module.css";
@@ -173,7 +172,10 @@ export function LogsView() {
                   <MenuItem
                     key={option.value}
                     checked={level === option.value}
-                    onSelect={() => setLevel(option.value)}
+                    onSelect={() => {
+                      setLevel(option.value);
+                      void api.setLogLevel?.(option.value).catch(() => {});
+                    }}
                   >
                     {option.label}
                   </MenuItem>
