@@ -208,7 +208,7 @@ export class HonkApi implements DashboardApi {
   private versionCache: ServerInfo | null = null;
   private startedAtCache: number | null = null;
   private authInitialized = false;
-  private passwordSession = false;
+  private sessionToken: string | null = null;
   private groupIdByTag = new Map<string, string>();
   private memberIdByGroup = new Map<string, Map<string, string>>();
   private nodeIdByTag = new Map<string, string>();
@@ -1043,23 +1043,30 @@ export class HonkApi implements DashboardApi {
       return;
     }
     this.authInitialized = true;
+    // Direct token / bearer secret does not need a password login exchange unless
+    // the server advertises password mode and the user entered "username:password".
+    const sep = this.config.secret.indexOf(":");
+    if (sep <= 0 || this.config.secret.startsWith("hnk1_")) {
+      return;
+    }
     try {
-      const res = await fetch(this.buildUrl("/api"), {
-        credentials: "include",
-        signal,
-      });
+      const res = await fetch(this.buildUrl("/api"), { signal });
       if (!res.ok) return;
       const discovery = (await res.json()) as RawDiscovery;
       if (discovery.auth?.mode === "password") {
+        const username = this.config.secret.slice(0, sep);
+        const password = this.config.secret.slice(sep + 1);
         const loginRes = await fetch(this.buildUrl("/api/v1/auth/login"), {
           method: "POST",
-          credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ password: this.config.secret }),
+          body: JSON.stringify({ username, password }),
           signal,
         });
         if (loginRes.ok) {
-          this.passwordSession = true;
+          const body = (await loginRes.json()) as { token?: string };
+          if (typeof body.token === "string" && body.token !== "") {
+            this.sessionToken = body.token;
+          }
         }
       }
     } catch {
@@ -1073,8 +1080,9 @@ export class HonkApi implements DashboardApi {
 
   private authHeaders(extra?: Record<string, string>): Headers {
     const headers = new Headers(extra);
-    if (this.config.secret !== "" && !this.passwordSession) {
-      headers.set("Authorization", `Bearer ${this.config.secret}`);
+    const token = this.sessionToken ?? (this.config.secret !== "" ? this.config.secret : null);
+    if (token !== null) {
+      headers.set("Authorization", `Bearer ${token}`);
     }
     return headers;
   }
@@ -1088,7 +1096,6 @@ export class HonkApi implements DashboardApi {
     const response = await fetch(this.buildUrl(path), {
       ...init,
       headers,
-      credentials: "include",
     });
     if (!response.ok) {
       throw await parseApiError(response);
@@ -1104,7 +1111,6 @@ export class HonkApi implements DashboardApi {
     const response = await fetch(this.buildUrl(path), {
       ...init,
       headers: this.authHeaders(),
-      credentials: "include",
     });
     if (!response.ok) {
       throw await parseApiError(response);
@@ -1126,7 +1132,6 @@ export class HonkApi implements DashboardApi {
       const response = await fetch(this.buildUrl(path), {
         headers,
         signal,
-        credentials: "include",
       });
       if (!response.ok) {
         throw await parseApiError(response);

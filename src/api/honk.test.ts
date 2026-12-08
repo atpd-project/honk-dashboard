@@ -95,6 +95,7 @@ describe("HonkApi", () => {
     const calls: Array<{ method: string; url: string; auth: string | null; body: string }> = [];
 
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      expect(init?.credentials).not.toBe("include");
       const url = typeof input === "string" ? input : input.toString();
       const method = init?.method ?? "GET";
       const headers = new Headers(init?.headers);
