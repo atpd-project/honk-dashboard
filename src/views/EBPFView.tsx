@@ -273,7 +273,7 @@ function DiagnosticsBody(props: {
       {(data.udpTrace || data.janitor || data.policy) && (
         <div className={styles.cardGrid}>
           {data.udpTrace && (
-            <Card icon="sensors" title={t("UDP Receive Trace")}>
+            <Card icon="hub" title={t("UDP Receive Trace")}>
               <div>
                 <DataLine
                   label="Backend"
@@ -308,7 +308,7 @@ function DiagnosticsBody(props: {
           )}
 
           {data.janitor && (
-            <Card icon="cleaning_services" title={t("Janitor & Reclaim")}>
+            <Card icon="sync" title={t("Janitor & Reclaim")}>
               <div>
                 <DataLine label="Cadence" value={data.janitor.cadenceMode} mono />
                 <DataLine
@@ -318,7 +318,10 @@ function DiagnosticsBody(props: {
                 />
                 <DataLine
                   label="Last sweep"
-                  value={data.janitor.lastSweepAt ? formatDateTime(data.janitor.lastSweepAt, language) : "never"}
+                  value={(() => {
+                    const ms = parseIsoMs(data.janitor.lastSweepAt);
+                    return ms !== null ? formatDateTime(ms, language) : "never";
+                  })()}
                   mono
                 />
                 <DataLine
@@ -341,7 +344,7 @@ function DiagnosticsBody(props: {
           )}
 
           {data.policy && (
-            <Card icon="policy" title={t("Policy & Dispatch")}>
+            <Card icon="dns" title={t("Policy & Dispatch")}>
               <div>
                 <DataLine label="Routing" value={data.policy.routingState} mono />
                 <DataLine
@@ -478,7 +481,7 @@ function DiagnosticsBody(props: {
           )}
         </Card>
 
-        <Card icon="report_problem" title={t("Failures & Pressure")}>
+        <Card icon="warning_amber" title={t("Failures & Pressure")}>
           {!data.counters.available ? (
             <div className={styles.quiet}>{data.counters.error ?? t("Counters unavailable")}</div>
           ) : faultCounters.length === 0 ? (
