@@ -334,6 +334,7 @@ describe("HonkApi", () => {
       }
       if (url.includes("/api/v1/x-honk/datapath/diagnostics")) {
         return jsonResponse({
+          schema_version: 2,
           observed_at: "2026-12-08T01:02:03Z",
           instance_id: "inst-1",
           detail: "summary",
@@ -381,11 +382,22 @@ describe("HonkApi", () => {
             pressure_transitions: 0,
             cadence_mode: "steady_60s",
           },
+          map_health: {
+            total: 1,
+            observable: 1,
+            configured: 0,
+            not_applicable: 0,
+            unavailable: 0,
+            high: 0,
+          },
           backend_selections: [
             {
               subsystem: "udp_receive_trace",
               configured: "fentry_fexit",
+              probed: "pass",
+              verified: true,
               selected: "kprobe_kretprobe",
+              stage: "attached",
               active: true,
               fallback_reason: "ENOTSUPP",
             },
@@ -405,13 +417,19 @@ describe("HonkApi", () => {
               category: "conntrack",
               purpose: "Main TCP/UDP conntrack state",
               lifecycle: "fenced_janitor",
+              eviction_mode: "fenced_janitor",
+              observable: true,
               admission_critical: true,
               warning_percent: 70,
               critical_percent: 85,
+              key_size: 40,
+              value_size: 48,
+              map_flags: 1,
               entries: 12,
               max_entries: 524288,
               occupancy_mode: "percpu_gauge",
               pressure: "normal",
+              observation_fallback: null,
               error: null,
             },
           ],
@@ -464,10 +482,16 @@ describe("HonkApi", () => {
     });
 
     const diag = api.ebpfDiagnostics.getSnapshot().data;
+    expect(diag?.schemaVersion).toBe(2);
+    expect(diag?.mapHealth?.observable).toBe(1);
     expect(diag?.udpTrace?.backend).toBe("kprobe_kretprobe");
     expect(diag?.janitor?.cadenceMode).toBe("steady_60s");
     expect(diag?.backendSelections?.[0]?.selected).toBe("kprobe_kretprobe");
+    expect(diag?.backendSelections?.[0]?.verified).toBe(true);
+    expect(diag?.backendSelections?.[0]?.probed).toBe("pass");
     expect(diag?.maps[0]?.category).toBe("conntrack");
+    expect(diag?.maps[0]?.evictionMode).toBe("fenced_janitor");
+    expect(diag?.maps[0]?.keySize).toBe(40);
     expect(diag?.maps[0]?.admissionCritical).toBe(true);
 
     const row = api.connections.getSnapshot().data.rows.get("c-1");

@@ -22,6 +22,7 @@ function datapathTone(state: string): DelayTone {
     case "disabled":
     case "detached":
     case "warning":
+    case "unavailable":
       return "medium";
     case "degraded":
     case "error":
@@ -198,6 +199,9 @@ function DiagnosticsBody(props: {
             <div className={styles.badges}>
               <Badge tone={badgeToneForState(data.state)}>{data.kind}</Badge>
               <Badge tone="neutral">{data.detail}</Badge>
+              {data.schemaVersion !== undefined && (
+                <Badge tone="neutral">{`v${data.schemaVersion}`}</Badge>
+              )}
               {data.tc?.attachMode && <Badge tone="neutral">{data.tc.attachMode}</Badge>}
               {data.admissionEnabled !== null && (
                 <Badge tone={data.admissionEnabled ? "good" : "medium"}>
@@ -254,11 +258,21 @@ function DiagnosticsBody(props: {
               <div key={sel.subsystem} className={styles.item}>
                 <div className={styles.itemTitle}>
                   <span>{sel.subsystem}</span>
-                  <Badge tone={sel.active ? "good" : sel.error ? "danger" : "medium"}>
-                    {sel.selected}
-                  </Badge>
+                  <div className={styles.badges}>
+                    {sel.verified && <Badge tone="good">verified</Badge>}
+                    <Badge tone={sel.active ? "good" : sel.error ? "danger" : "medium"}>
+                      {sel.selected}
+                    </Badge>
+                  </div>
                 </div>
                 <DataLine label="Configured" value={sel.configured} mono />
+                {sel.probed !== undefined && (
+                  <DataLine
+                    label="Probed / Stage"
+                    value={`${sel.probed}${sel.stage ? ` · ${sel.stage}` : ""}`}
+                    mono
+                  />
+                )}
                 <DataLine label="Active" value={sel.active ? "yes" : "no"} mono />
                 {sel.fallbackReason && (
                   <div className={styles.quiet}>{sel.fallbackReason}</div>
@@ -397,6 +411,20 @@ function DiagnosticsBody(props: {
       )}
 
       <Card icon="memory" title={t("BPF Maps")} wide>
+        {data.mapHealth && (
+          <div className={styles.badges} style={{ marginBottom: 10 }}>
+            <Badge tone="neutral">{`total ${data.mapHealth.total}`}</Badge>
+            <Badge tone="good">{`observable ${data.mapHealth.observable}`}</Badge>
+            <Badge tone="neutral">{`configured ${data.mapHealth.configured}`}</Badge>
+            <Badge tone="neutral">{`n/a ${data.mapHealth.notApplicable}`}</Badge>
+            {data.mapHealth.unavailable > 0 && (
+              <Badge tone="medium">{`unavailable ${data.mapHealth.unavailable}`}</Badge>
+            )}
+            {data.mapHealth.high > 0 && (
+              <Badge tone="danger">{`high ${data.mapHealth.high}`}</Badge>
+            )}
+          </div>
+        )}
         {data.maps.length === 0 ? (
           <div className={styles.quiet}>{t("No maps reported")}</div>
         ) : (
@@ -412,6 +440,7 @@ function DiagnosticsBody(props: {
                     <span>{map.name}</span>
                     <div className={styles.badges}>
                       {map.category && <Badge tone="neutral">{map.category}</Badge>}
+                      {map.observable === false && <Badge tone="neutral">non-observable</Badge>}
                       {map.admissionCritical && <Badge tone="medium">critical</Badge>}
                       <Badge tone={badgeToneForState(map.pressure)}>{map.pressure}</Badge>
                     </div>
@@ -419,10 +448,21 @@ function DiagnosticsBody(props: {
                   {map.purpose && <div className={styles.quiet}>{map.purpose}</div>}
                   <DataLine
                     label="Type"
-                    value={`${map.mapType}${map.lifecycle ? ` · ${map.lifecycle}` : ""}`}
+                    value={`${map.mapType}${map.lifecycle ? ` · ${map.lifecycle}` : ""}${map.evictionMode ? ` · ${map.evictionMode}` : ""}`}
                     mono
                   />
-                  <DataLine label="Occupancy mode" value={map.occupancyMode} mono />
+                  <DataLine
+                    label="Occupancy mode"
+                    value={`${map.occupancyMode}${map.observationFallback ? ` (${map.observationFallback})` : ""}`}
+                    mono
+                  />
+                  {(map.keySize !== null && map.keySize !== undefined) && (
+                    <DataLine
+                      label="ABI"
+                      value={`key ${map.keySize}B · val ${map.valueSize ?? "-"}B${map.mapFlags !== null && map.mapFlags !== undefined ? ` · flags 0x${map.mapFlags.toString(16)}` : ""}`}
+                      mono
+                    />
+                  )}
                   {(map.warningPercent !== null && map.warningPercent !== undefined) && (
                     <DataLine
                       label="Thresholds"

@@ -273,6 +273,7 @@ export interface HonkDatapathSummary {
 }
 
 export interface HonkDatapathDiagnostics {
+  schemaVersion?: number;
   observedAt: string;
   instanceId: string;
   detail: "summary" | "deep";
@@ -326,10 +327,21 @@ export interface HonkDatapathDiagnostics {
     pressureTransitions: number;
     cadenceMode: string;
   };
+  mapHealth?: {
+    total: number;
+    observable: number;
+    configured: number;
+    notApplicable: number;
+    unavailable: number;
+    high: number;
+  };
   backendSelections?: Array<{
     subsystem: string;
     configured: string;
+    probed?: string;
+    verified?: boolean;
     selected: string;
+    stage?: string;
     active: boolean;
     fallbackReason?: string | null;
     error?: string | null;
@@ -354,13 +366,19 @@ export interface HonkDatapathDiagnostics {
     category?: string;
     purpose?: string;
     lifecycle?: string;
+    evictionMode?: string;
+    observable?: boolean;
     admissionCritical?: boolean;
     warningPercent?: number | null;
     criticalPercent?: number | null;
+    keySize?: number | null;
+    valueSize?: number | null;
+    mapFlags?: number | null;
     entries: number | null;
     maxEntries: number;
     occupancyMode: string;
     pressure: string;
+    observationFallback?: string | null;
     error: string | null;
   }>;
   programs: Array<{

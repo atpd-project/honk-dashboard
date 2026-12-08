@@ -55,28 +55,36 @@ export function SetupView(props: {
   const errorDetail = useDiagnosedConnectError(error?.message ?? null, error?.url ?? "");
   const reachability = useServerReachability(url, secret);
   const controllerRef = useRef<AbortController | null>(null);
+  const onCreateRef = useRef(props.onCreate);
+  onCreateRef.current = props.onCreate;
 
   useEffect(() => () => controllerRef.current?.abort(), []);
 
   useEffect(() => {
-    const candidate = guessApiBaseUrl(location.href);
-    if (candidate === null) {
-      return;
-    }
+    const candidate = guessApiBaseUrl(location.href) ?? new URL(".", location.href).href;
     const normalized = normalizeServerUrl(candidate);
     if (normalized === "") {
       return;
     }
+    let cancelled = false;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), AUTODETECT_TIMEOUT_MS);
     void checkServerReachable(normalized, "", language, controller.signal)
       .then((reachable) => {
-        if (reachable) {
-          setUrl((current) => (current === "" ? normalized : current));
+        if (cancelled || !reachable) {
+          return;
         }
+        setUrl((current) => (current === "" ? normalized : current));
+        onCreateRef.current({
+          id: createServerId(),
+          name: "",
+          url: normalized,
+          secret: "",
+        });
       })
       .finally(() => clearTimeout(timer));
     return () => {
+      cancelled = true;
       controller.abort();
       clearTimeout(timer);
     };

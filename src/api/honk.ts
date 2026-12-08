@@ -53,6 +53,7 @@ interface RawDiscovery {
     mode?: string;
     setup_required?: boolean;
     anonymous_loopback?: boolean;
+    anonymous?: boolean;
   };
 }
 
@@ -861,6 +862,7 @@ export class HonkApi implements DashboardApi {
   ): Promise<HonkDatapathDiagnostics> {
     const [diag, dp] = await Promise.all([
       this.requestJson<{
+        schema_version?: number;
         observed_at: string;
         instance_id: string;
         detail: "summary" | "deep";
@@ -922,10 +924,21 @@ export class HonkApi implements DashboardApi {
           pressure_transitions: number;
           cadence_mode: string;
         };
+        map_health?: {
+          total: number;
+          observable: number;
+          configured: number;
+          not_applicable: number;
+          unavailable: number;
+          high: number;
+        };
         backend_selections?: Array<{
           subsystem: string;
           configured: string;
+          probed?: string;
+          verified?: boolean;
           selected: string;
+          stage?: string;
           active: boolean;
           fallback_reason?: string | null;
           error?: string | null;
@@ -950,13 +963,19 @@ export class HonkApi implements DashboardApi {
           category?: string;
           purpose?: string;
           lifecycle?: string;
+          eviction_mode?: string;
+          observable?: boolean;
           admission_critical?: boolean;
           warning_percent?: number | null;
           critical_percent?: number | null;
+          key_size?: number | null;
+          value_size?: number | null;
+          map_flags?: number | null;
           entries: number | null;
           max_entries: number;
           occupancy_mode: string;
           pressure: string;
+          observation_fallback?: string | null;
           error: string | null;
         }>;
         programs: Array<{
@@ -1052,6 +1071,7 @@ export class HonkApi implements DashboardApi {
       : null;
 
     return {
+      schemaVersion: diag.schema_version,
       observedAt: diag.observed_at,
       instanceId: diag.instance_id,
       detail: diag.detail,
@@ -1113,10 +1133,23 @@ export class HonkApi implements DashboardApi {
             cadenceMode: diag.janitor.cadence_mode,
           }
         : undefined,
+      mapHealth: diag.map_health
+        ? {
+            total: diag.map_health.total,
+            observable: diag.map_health.observable,
+            configured: diag.map_health.configured,
+            notApplicable: diag.map_health.not_applicable,
+            unavailable: diag.map_health.unavailable,
+            high: diag.map_health.high,
+          }
+        : undefined,
       backendSelections: diag.backend_selections?.map((item) => ({
         subsystem: item.subsystem,
         configured: item.configured,
+        probed: item.probed,
+        verified: item.verified,
         selected: item.selected,
+        stage: item.stage,
         active: item.active,
         fallbackReason: item.fallback_reason ?? null,
         error: item.error ?? null,
@@ -1135,13 +1168,19 @@ export class HonkApi implements DashboardApi {
         category: m.category,
         purpose: m.purpose,
         lifecycle: m.lifecycle,
+        evictionMode: m.eviction_mode,
+        observable: m.observable,
         admissionCritical: m.admission_critical,
         warningPercent: m.warning_percent ?? null,
         criticalPercent: m.critical_percent ?? null,
+        keySize: m.key_size ?? null,
+        valueSize: m.value_size ?? null,
+        mapFlags: m.map_flags ?? null,
         entries: m.entries,
         maxEntries: m.max_entries,
         occupancyMode: m.occupancy_mode,
         pressure: m.pressure,
+        observationFallback: m.observation_fallback ?? null,
         error: m.error,
       })),
       programs: diag.programs
