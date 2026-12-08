@@ -227,6 +227,16 @@ export interface ServerInfo {
   capabilities?: Partial<Record<CapabilityKey, boolean>>;
 }
 
+export interface HonkDatapathAttachment {
+  name: string;
+  kind: string;
+  interface?: string;
+  direction?: string;
+  cgroup?: string;
+  hook?: string;
+  state: string;
+}
+
 export interface HonkDatapathSummary {
   observedAt: string;
   kind: string;
@@ -249,15 +259,7 @@ export interface HonkDatapathSummary {
       generationId: string | null;
       epoch: string | null;
     };
-    attachments?: Array<{
-      name: string;
-      kind: string;
-      interface?: string;
-      direction?: string;
-      cgroup?: string;
-      hook?: string;
-      state: string;
-    }>;
+    attachments?: HonkDatapathAttachment[];
     maps?: {
       state: string;
       connState?: {
@@ -286,6 +288,52 @@ export interface HonkDatapathDiagnostics {
     vpnInterface: string | null;
     rawFlags: number | null;
   };
+  tc?: {
+    health: string;
+    attachMode: string | null;
+    attachedCount: number;
+    expectedCount: number;
+    attachments: HonkDatapathAttachment[];
+  };
+  policy?: {
+    routingState: string;
+    generationId: string | null;
+    listenersPublished: boolean | null;
+    pnameSupport: string;
+  };
+  udpTrace?: {
+    enabled: boolean;
+    backend: string;
+    candidateAttached: boolean;
+    ipv4Attached: boolean;
+    ipv6Attached: boolean;
+    registeredSockets: number;
+    fallbackReason?: string | null;
+    error?: string | null;
+  };
+  janitor?: {
+    sweepsTotal: number;
+    lastSweepAt: string | null;
+    lastDurationMs: number;
+    connStateScanned: number;
+    connStateDeleted: number;
+    redirectScanned: number;
+    redirectDeleted: number;
+    handoffScanned: number;
+    handoffDeleted: number;
+    pressureActive: boolean;
+    admissionPressure: boolean;
+    pressureTransitions: number;
+    cadenceMode: string;
+  };
+  backendSelections?: Array<{
+    subsystem: string;
+    configured: string;
+    selected: string;
+    active: boolean;
+    fallbackReason?: string | null;
+    error?: string | null;
+  }>;
   degradations: Array<{
     component: string;
     code: string;
@@ -303,6 +351,12 @@ export interface HonkDatapathDiagnostics {
     name: string;
     id: number | null;
     mapType: string;
+    category?: string;
+    purpose?: string;
+    lifecycle?: string;
+    admissionCritical?: boolean;
+    warningPercent?: number | null;
+    criticalPercent?: number | null;
     entries: number | null;
     maxEntries: number;
     occupancyMode: string;

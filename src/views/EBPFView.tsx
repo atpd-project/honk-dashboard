@@ -173,8 +173,20 @@ function DiagnosticsBody(props: {
 }) {
   const { t } = useI18n();
   const { data, deltas, language } = props;
-  const attachments = data.datapath?.ebpf?.attachments ?? [];
+  const attachments =
+    data.tc && data.tc.attachments.length > 0
+      ? data.tc.attachments
+      : (data.datapath?.ebpf?.attachments ?? []);
   const counterEntries = Object.entries(data.counters.values ?? {});
+  const activityKeys = new Set([
+    "tcp_flows_admitted",
+    "udp_flows_admitted",
+    "sk_lookup_assigns",
+    "fragment_verdict_hits",
+    "fragment_verdict_records",
+  ]);
+  const activityCounters = counterEntries.filter(([key]) => activityKeys.has(key));
+  const faultCounters = counterEntries.filter(([key]) => !activityKeys.has(key));
 
   return (
     <div className={styles.summary}>
@@ -186,6 +198,7 @@ function DiagnosticsBody(props: {
             <div className={styles.badges}>
               <Badge tone={badgeToneForState(data.state)}>{data.kind}</Badge>
               <Badge tone="neutral">{data.detail}</Badge>
+              {data.tc?.attachMode && <Badge tone="neutral">{data.tc.attachMode}</Badge>}
               {data.admissionEnabled !== null && (
                 <Badge tone={data.admissionEnabled ? "good" : "medium"}>
                   {data.admissionEnabled ? t("Admission enabled") : t("Admission closed")}
@@ -219,16 +232,142 @@ function DiagnosticsBody(props: {
                 mono
               />
             )}
-            {data.datapath?.ebpf && (
+            {(data.tc || data.datapath?.ebpf) && (
               <DataLine
                 label="Hooks / Programs"
-                value={`${data.datapath.ebpf.hooks} · ${data.datapath.ebpf.programs}`}
+                value={
+                  data.tc
+                    ? `${data.tc.health} (${data.tc.attachedCount}/${data.tc.expectedCount})${data.datapath?.ebpf ? ` · ${data.datapath.ebpf.programs}` : ""}`
+                    : `${data.datapath?.ebpf?.hooks} · ${data.datapath?.ebpf?.programs}`
+                }
                 mono
               />
             )}
           </div>
         </div>
       </Card>
+
+      {data.backendSelections && data.backendSelections.length > 0 && (
+        <Card icon="tune" title={t("Backend Selections")} wide>
+          <div className={styles.itemList}>
+            {data.backendSelections.map((sel) => (
+              <div key={sel.subsystem} className={styles.item}>
+                <div className={styles.itemTitle}>
+                  <span>{sel.subsystem}</span>
+                  <Badge tone={sel.active ? "good" : sel.error ? "danger" : "medium"}>
+                    {sel.selected}
+                  </Badge>
+                </div>
+                <DataLine label="Configured" value={sel.configured} mono />
+                <DataLine label="Active" value={sel.active ? "yes" : "no"} mono />
+                {sel.fallbackReason && (
+                  <div className={styles.quiet}>{sel.fallbackReason}</div>
+                )}
+                {sel.error && <div className={styles.warningInline}>{sel.error}</div>}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {(data.udpTrace || data.janitor || data.policy) && (
+        <div className={styles.cardGrid}>
+          {data.udpTrace && (
+            <Card icon="sensors" title={t("UDP Receive Trace")}>
+              <div>
+                <DataLine
+                  label="Backend"
+                  value={data.udpTrace.backend}
+                  mono
+                />
+                <DataLine
+                  label="Enabled"
+                  value={data.udpTrace.enabled ? "yes" : "no"}
+                  mono
+                />
+                <DataLine
+                  label="Probes"
+                  value={`cand:${data.udpTrace.candidateAttached ? "ok" : "no"} v4:${data.udpTrace.ipv4Attached ? "ok" : "no"} v6:${data.udpTrace.ipv6Attached ? "ok" : "no"}`}
+                  mono
+                />
+                <DataLine
+                  label="Registered sockets"
+                  value={data.udpTrace.registeredSockets}
+                  mono
+                />
+                {data.udpTrace.fallbackReason && (
+                  <div className={styles.quiet} style={{ marginTop: 6 }}>
+                    {data.udpTrace.fallbackReason}
+                  </div>
+                )}
+                {data.udpTrace.error && (
+                  <div className={styles.warningInline}>{data.udpTrace.error}</div>
+                )}
+              </div>
+            </Card>
+          )}
+
+          {data.janitor && (
+            <Card icon="cleaning_services" title={t("Janitor & Reclaim")}>
+              <div>
+                <DataLine label="Cadence" value={data.janitor.cadenceMode} mono />
+                <DataLine
+                  label="Sweeps / Last"
+                  value={`${data.janitor.sweepsTotal.toLocaleString(language)} (${data.janitor.lastDurationMs} ms)`}
+                  mono
+                />
+                <DataLine
+                  label="Last sweep"
+                  value={data.janitor.lastSweepAt ? formatDateTime(data.janitor.lastSweepAt, language) : "never"}
+                  mono
+                />
+                <DataLine
+                  label="Conn scanned / deleted"
+                  value={`${data.janitor.connStateScanned.toLocaleString(language)} / ${data.janitor.connStateDeleted.toLocaleString(language)}`}
+                  mono
+                />
+                <DataLine
+                  label="Aux deleted (redir / handoff)"
+                  value={`${data.janitor.redirectDeleted.toLocaleString(language)} / ${data.janitor.handoffDeleted.toLocaleString(language)}`}
+                  mono
+                />
+                <DataLine
+                  label="Pressure transitions"
+                  value={`${data.janitor.pressureActive ? "active" : "normal"} (${data.janitor.pressureTransitions})`}
+                  mono
+                />
+              </div>
+            </Card>
+          )}
+
+          {data.policy && (
+            <Card icon="policy" title={t("Policy & Dispatch")}>
+              <div>
+                <DataLine label="Routing" value={data.policy.routingState} mono />
+                <DataLine
+                  label="Listeners"
+                  value={
+                    data.policy.listenersPublished === null
+                      ? "unknown"
+                      : data.policy.listenersPublished
+                        ? "published"
+                        : "pending"
+                  }
+                  mono
+                />
+                <DataLine label="pname() support" value={data.policy.pnameSupport} mono />
+                {data.tc && (
+                  <DataLine
+                    label="TC hooks"
+                    value={`${data.tc.health} (${data.tc.attachedCount}/${data.tc.expectedCount})`}
+                    mono
+                  />
+                )}
+              </div>
+            </Card>
+          )}
+        </div>
+      )}
 
       {data.degradations.length > 0 && (
         <Card icon="warning_amber" title={t("Degradations")} wide>
@@ -268,10 +407,26 @@ function DiagnosticsBody(props: {
                 <div key={map.name} className={styles.item}>
                   <div className={styles.itemTitle}>
                     <span>{map.name}</span>
-                    <Badge tone={badgeToneForState(map.pressure)}>{map.pressure}</Badge>
+                    <div className={styles.badges}>
+                      {map.category && <Badge tone="neutral">{map.category}</Badge>}
+                      {map.admissionCritical && <Badge tone="medium">critical</Badge>}
+                      <Badge tone={badgeToneForState(map.pressure)}>{map.pressure}</Badge>
+                    </div>
                   </div>
-                  <DataLine label="Type" value={map.mapType} mono />
+                  {map.purpose && <div className={styles.quiet}>{map.purpose}</div>}
+                  <DataLine
+                    label="Type"
+                    value={`${map.mapType}${map.lifecycle ? ` · ${map.lifecycle}` : ""}`}
+                    mono
+                  />
                   <DataLine label="Occupancy mode" value={map.occupancyMode} mono />
+                  {(map.warningPercent !== null && map.warningPercent !== undefined) && (
+                    <DataLine
+                      label="Thresholds"
+                      value={`warn ${map.warningPercent}% · crit ${map.criticalPercent ?? "-"}%`}
+                      mono
+                    />
+                  )}
                   {map.error && <div className={styles.warningInline}>{map.error}</div>}
                   <div className={styles.occupancy}>
                     {pct !== null && (
@@ -291,14 +446,14 @@ function DiagnosticsBody(props: {
       </Card>
 
       <div className={styles.cardGrid}>
-        <Card icon="speed" title={t("Kernel Counters")}>
+        <Card icon="speed" title={t("Kernel Activity")}>
           {!data.counters.available ? (
             <div className={styles.quiet}>{data.counters.error ?? t("Counters unavailable")}</div>
-          ) : counterEntries.length === 0 ? (
-            <div className={styles.quiet}>{t("No counters")}</div>
+          ) : activityCounters.length === 0 ? (
+            <div className={styles.quiet}>{t("No activity counters")}</div>
           ) : (
             <div>
-              {counterEntries.map(([key, raw]) => {
+              {activityCounters.map(([key, raw]) => {
                 const info = deltas[key];
                 const formatted = /^\d+$/.test(raw) ? BigInt(raw).toLocaleString(language) : raw;
                 return (
@@ -310,6 +465,41 @@ function DiagnosticsBody(props: {
                         <span>{formatted}</span>
                         {info && info.delta > 0n && info.rate !== null && (
                           <span style={{ color: "var(--accent)", fontSize: "var(--text-xs)" }}>
+                            +{info.rate.toLocaleString(language, { maximumFractionDigits: 1 })}/s
+                          </span>
+                        )}
+                      </span>
+                    }
+                    mono
+                  />
+                );
+              })}
+            </div>
+          )}
+        </Card>
+
+        <Card icon="report_problem" title={t("Failures & Pressure")}>
+          {!data.counters.available ? (
+            <div className={styles.quiet}>{data.counters.error ?? t("Counters unavailable")}</div>
+          ) : faultCounters.length === 0 ? (
+            <div className={styles.quiet}>{t("No counters")}</div>
+          ) : (
+            <div>
+              {faultCounters.map(([key, raw]) => {
+                const info = deltas[key];
+                const num = /^\d+$/.test(raw) ? BigInt(raw) : 0n;
+                const formatted = /^\d+$/.test(raw) ? num.toLocaleString(language) : raw;
+                return (
+                  <DataLine
+                    key={key}
+                    label={key}
+                    value={
+                      <span className={styles.counterValue}>
+                        <span style={num > 0n ? { color: "var(--danger, #e5534b)" } : undefined}>
+                          {formatted}
+                        </span>
+                        {info && info.delta > 0n && info.rate !== null && (
+                          <span style={{ color: "var(--danger, #e5534b)", fontSize: "var(--text-xs)" }}>
                             +{info.rate.toLocaleString(language, { maximumFractionDigits: 1 })}/s
                           </span>
                         )}

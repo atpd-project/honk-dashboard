@@ -332,6 +332,112 @@ describe("HonkApi", () => {
           'event: log\ndata: {"ts":"2026-12-08T01:02:03Z","level":"warn","target":"router","message":"route miss","fields":{"host":"example.com"}}\n\n',
         ]);
       }
+      if (url.includes("/api/v1/x-honk/datapath/diagnostics")) {
+        return jsonResponse({
+          observed_at: "2026-12-08T01:02:03Z",
+          instance_id: "inst-1",
+          detail: "summary",
+          kind: "ebpf",
+          state: "active",
+          routing_generation_id: "inst-1:datapath:1",
+          admission_enabled: true,
+          admission_pressure: false,
+          retire_active: false,
+          flags: { vpn_gate: false, vpn_ready: false, vpn_interface: null, raw_flags: 0 },
+          tc: {
+            health: "attached",
+            attach_mode: "tcx",
+            attached_count: 5,
+            expected_count: 5,
+            attachments: [],
+          },
+          policy: {
+            routing_state: "published",
+            generation_id: "inst-1:datapath:1",
+            listeners_published: true,
+            pname_support: "unavailable",
+          },
+          udp_trace: {
+            enabled: true,
+            backend: "kprobe_kretprobe",
+            candidate_attached: true,
+            ipv4_attached: true,
+            ipv6_attached: true,
+            registered_sockets: 2,
+            fallback_reason: "ENOTSUPP",
+          },
+          janitor: {
+            sweeps_total: 4,
+            last_sweep_at: "2026-12-08T01:02:00Z",
+            last_duration_ms: 2,
+            conn_state_scanned: 10,
+            conn_state_deleted: 1,
+            redirect_scanned: 3,
+            redirect_deleted: 0,
+            handoff_scanned: 2,
+            handoff_deleted: 0,
+            pressure_active: false,
+            admission_pressure: false,
+            pressure_transitions: 0,
+            cadence_mode: "steady_60s",
+          },
+          backend_selections: [
+            {
+              subsystem: "udp_receive_trace",
+              configured: "fentry_fexit",
+              selected: "kprobe_kretprobe",
+              active: true,
+              fallback_reason: "ENOTSUPP",
+            },
+          ],
+          degradations: [],
+          counters: {
+            available: true,
+            observed_at: "2026-12-08T01:02:03Z",
+            values: { tcp_flows_admitted: "12", udp_conn_overflow: "0" },
+            error: null,
+          },
+          maps: [
+            {
+              name: "CONN_STATE_MAP",
+              id: 1,
+              map_type: "hash",
+              category: "conntrack",
+              purpose: "Main TCP/UDP conntrack state",
+              lifecycle: "fenced_janitor",
+              admission_critical: true,
+              warning_percent: 70,
+              critical_percent: 85,
+              entries: 12,
+              max_entries: 524288,
+              occupancy_mode: "percpu_gauge",
+              pressure: "normal",
+              error: null,
+            },
+          ],
+          programs: null,
+          errors: [],
+        });
+      }
+      if (url.includes("/api/v1/datapath")) {
+        return jsonResponse({
+          observed_at: "2026-12-08T01:02:03Z",
+          kind: "ebpf",
+          state: "active",
+          visibility: "partial",
+          ebpf: {
+            backend: "real",
+            programs: "loaded",
+            hooks: "attached",
+            health: "healthy",
+            last_error: null,
+            checked_at: "2026-12-08T01:02:03Z",
+            routing: { state: "published", generation_id: "inst-1:datapath:1", epoch: null },
+            attachments: [],
+          },
+          errors: [],
+        });
+      }
       return jsonResponse({});
     });
 
@@ -340,12 +446,14 @@ describe("HonkApi", () => {
     const unsubMode = api.clashMode.subscribe(() => {});
     const unsubConn = api.connections.subscribe(() => {});
     const unsubLogs = api.logs.subscribe(() => {});
+    const unsubDiag = api.ebpfDiagnostics.subscribe(() => {});
 
     await vi.waitFor(() => {
       expect(api.serviceStatus.getSnapshot().data.status?.status).toBe(ServiceStatusType.STARTED);
       expect(api.clashMode.getSnapshot().data.loaded).toBe(true);
       expect(api.connections.getSnapshot().data.loaded).toBe(true);
       expect(api.logs.getSnapshot().data.entries.length).toBeGreaterThan(0);
+      expect(api.ebpfDiagnostics.getSnapshot().phase).toBe("loaded");
     });
 
     expect(api.clashMode.getSnapshot().data).toEqual({
@@ -353,6 +461,13 @@ describe("HonkApi", () => {
       modeList: ["Rule", "Global", "Direct"],
       loaded: true,
     });
+
+    const diag = api.ebpfDiagnostics.getSnapshot().data;
+    expect(diag?.udpTrace?.backend).toBe("kprobe_kretprobe");
+    expect(diag?.janitor?.cadenceMode).toBe("steady_60s");
+    expect(diag?.backendSelections?.[0]?.selected).toBe("kprobe_kretprobe");
+    expect(diag?.maps[0]?.category).toBe("conntrack");
+    expect(diag?.maps[0]?.admissionCritical).toBe(true);
 
     const row = api.connections.getSnapshot().data.rows.get("c-1");
     expect(row?.connection.processInfo?.processPath).toBe("/usr/bin/curl");
@@ -368,5 +483,6 @@ describe("HonkApi", () => {
     unsubMode();
     unsubConn();
     unsubLogs();
+    unsubDiag();
   });
 });

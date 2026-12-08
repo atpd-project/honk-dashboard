@@ -876,6 +876,60 @@ export class HonkApi implements DashboardApi {
           vpn_interface: string | null;
           raw_flags: number | null;
         };
+        tc?: {
+          health: string;
+          attach_mode: string | null;
+          attached_count: number;
+          expected_count: number;
+          attachments: Array<{
+            name: string;
+            kind: string;
+            interface?: string;
+            direction?: string;
+            cgroup?: string;
+            hook?: string;
+            state: string;
+          }>;
+        };
+        policy?: {
+          routing_state: string;
+          generation_id: string | null;
+          listeners_published: boolean | null;
+          pname_support: string;
+        };
+        udp_trace?: {
+          enabled: boolean;
+          backend: string;
+          candidate_attached: boolean;
+          ipv4_attached: boolean;
+          ipv6_attached: boolean;
+          registered_sockets: number;
+          fallback_reason?: string | null;
+          error?: string | null;
+        };
+        janitor?: {
+          sweeps_total: number;
+          last_sweep_at: string | null;
+          last_duration_ms: number;
+          conn_state_scanned: number;
+          conn_state_deleted: number;
+          redirect_scanned: number;
+          redirect_deleted: number;
+          handoff_scanned: number;
+          handoff_deleted: number;
+          pressure_active: boolean;
+          admission_pressure: boolean;
+          pressure_transitions: number;
+          cadence_mode: string;
+        };
+        backend_selections?: Array<{
+          subsystem: string;
+          configured: string;
+          selected: string;
+          active: boolean;
+          fallback_reason?: string | null;
+          error?: string | null;
+        }>;
         degradations: Array<{
           component: string;
           code: string;
@@ -893,6 +947,12 @@ export class HonkApi implements DashboardApi {
           name: string;
           id: number | null;
           map_type: string;
+          category?: string;
+          purpose?: string;
+          lifecycle?: string;
+          admission_critical?: boolean;
+          warning_percent?: number | null;
+          critical_percent?: number | null;
           entries: number | null;
           max_entries: number;
           occupancy_mode: string;
@@ -1007,6 +1067,60 @@ export class HonkApi implements DashboardApi {
         vpnInterface: diag.flags.vpn_interface,
         rawFlags: diag.flags.raw_flags,
       },
+      tc: diag.tc
+        ? {
+            health: diag.tc.health,
+            attachMode: diag.tc.attach_mode,
+            attachedCount: diag.tc.attached_count,
+            expectedCount: diag.tc.expected_count,
+            attachments: diag.tc.attachments ?? [],
+          }
+        : undefined,
+      policy: diag.policy
+        ? {
+            routingState: diag.policy.routing_state,
+            generationId: diag.policy.generation_id,
+            listenersPublished: diag.policy.listeners_published,
+            pnameSupport: diag.policy.pname_support,
+          }
+        : undefined,
+      udpTrace: diag.udp_trace
+        ? {
+            enabled: diag.udp_trace.enabled,
+            backend: diag.udp_trace.backend,
+            candidateAttached: diag.udp_trace.candidate_attached,
+            ipv4Attached: diag.udp_trace.ipv4_attached,
+            ipv6Attached: diag.udp_trace.ipv6_attached,
+            registeredSockets: diag.udp_trace.registered_sockets,
+            fallbackReason: diag.udp_trace.fallback_reason ?? null,
+            error: diag.udp_trace.error ?? null,
+          }
+        : undefined,
+      janitor: diag.janitor
+        ? {
+            sweepsTotal: diag.janitor.sweeps_total,
+            lastSweepAt: diag.janitor.last_sweep_at,
+            lastDurationMs: diag.janitor.last_duration_ms,
+            connStateScanned: diag.janitor.conn_state_scanned,
+            connStateDeleted: diag.janitor.conn_state_deleted,
+            redirectScanned: diag.janitor.redirect_scanned,
+            redirectDeleted: diag.janitor.redirect_deleted,
+            handoffScanned: diag.janitor.handoff_scanned,
+            handoffDeleted: diag.janitor.handoff_deleted,
+            pressureActive: diag.janitor.pressure_active,
+            admissionPressure: diag.janitor.admission_pressure,
+            pressureTransitions: diag.janitor.pressure_transitions,
+            cadenceMode: diag.janitor.cadence_mode,
+          }
+        : undefined,
+      backendSelections: diag.backend_selections?.map((item) => ({
+        subsystem: item.subsystem,
+        configured: item.configured,
+        selected: item.selected,
+        active: item.active,
+        fallbackReason: item.fallback_reason ?? null,
+        error: item.error ?? null,
+      })),
       degradations: diag.degradations ?? [],
       counters: {
         available: diag.counters.available,
@@ -1018,6 +1132,12 @@ export class HonkApi implements DashboardApi {
         name: m.name,
         id: m.id,
         mapType: m.map_type,
+        category: m.category,
+        purpose: m.purpose,
+        lifecycle: m.lifecycle,
+        admissionCritical: m.admission_critical,
+        warningPercent: m.warning_percent ?? null,
+        criticalPercent: m.critical_percent ?? null,
         entries: m.entries,
         maxEntries: m.max_entries,
         occupancyMode: m.occupancy_mode,
