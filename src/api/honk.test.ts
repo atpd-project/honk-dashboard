@@ -447,6 +447,7 @@ describe("HonkApi", () => {
     const unsubConn = api.connections.subscribe(() => {});
     const unsubLogs = api.logs.subscribe(() => {});
     const unsubDiag = api.ebpfDiagnostics.subscribe(() => {});
+    void api.ebpfDiagnostics.refresh();
 
     await vi.waitFor(() => {
       expect(api.serviceStatus.getSnapshot().data.status?.status).toBe(ServiceStatusType.STARTED);
