@@ -17,12 +17,14 @@ function datapathTone(state: string): DelayTone {
     case "healthy":
     case "attached":
     case "normal":
+    case "pass":
       return "good";
     case "recovering":
     case "disabled":
     case "detached":
     case "warning":
     case "unavailable":
+    case "fail":
       return "medium";
     case "degraded":
     case "error":
@@ -260,7 +262,17 @@ function DiagnosticsBody(props: {
                   <span>{sel.subsystem}</span>
                   <div className={styles.badges}>
                     {sel.verified && <Badge tone="good">verified</Badge>}
-                    <Badge tone={sel.active ? "good" : sel.error ? "danger" : "medium"}>
+                    <Badge
+                      tone={
+                        sel.active
+                          ? "good"
+                          : sel.error
+                            ? "danger"
+                            : sel.probed === "unknown" || sel.stage === "unprobed"
+                              ? "neutral"
+                              : "medium"
+                      }
+                    >
                       {sel.selected}
                     </Badge>
                   </div>

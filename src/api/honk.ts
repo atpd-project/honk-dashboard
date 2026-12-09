@@ -152,6 +152,7 @@ interface RawConnection {
   id: string;
   flow_id?: string | null;
   pname?: string | null;
+  process_path?: string | null;
   state: string;
   src?: string | null;
   dst?: string | null;
@@ -1523,9 +1524,10 @@ function mapConnection(
     closedAt: 0,
     uplinkTotal: parseBigIntSafe(raw.upload_bytes),
     downlinkTotal: parseBigIntSafe(raw.download_bytes),
-    processInfo: raw.pname
-      ? { processId: 0, processPath: raw.pname, userId: 0, userName: "" }
-      : undefined,
+    processInfo:
+      raw.process_path || raw.pname
+        ? { processId: 0, processPath: raw.process_path ?? raw.pname ?? "", userId: 0, userName: "" }
+        : undefined,
   };
 }
 

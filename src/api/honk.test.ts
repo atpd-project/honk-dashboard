@@ -311,7 +311,8 @@ describe("HonkApi", () => {
             {
               id: "c-1",
               state: "active",
-              pname: "/usr/bin/curl",
+              pname: "curl",
+              process_path: "/usr/bin/curl",
               src: "10.0.0.2:1234",
               dst: "1.1.1.1:443",
               domain: "one.one.one.one",
