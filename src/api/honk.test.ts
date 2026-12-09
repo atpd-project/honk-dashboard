@@ -206,7 +206,7 @@ describe("HonkApi", () => {
       return jsonResponse({});
     });
 
-    const api = new HonkApi({ id: "local", name: "local", url: "http://127.0.0.1:9527", secret: "sec-123" });
+    const api = new HonkApi({ id: "local", name: "local", url: "http://127.0.0.1:9080", secret: "sec-123" });
     const info = await api.serverInfo();
     expect(info.version).toBe("0.2.0");
     expect(info.capabilities?.clashMode).toBe(true);
@@ -494,7 +494,7 @@ describe("HonkApi", () => {
       return jsonResponse({});
     });
 
-    const api = new HonkApi({ id: "local", name: "local", url: "http://127.0.0.1:9527", secret: "" });
+    const api = new HonkApi({ id: "local", name: "local", url: "http://127.0.0.1:9080", secret: "" });
     const unsubSvc = api.serviceStatus.subscribe(() => {});
     const unsubMode = api.clashMode.subscribe(() => {});
     const unsubConn = api.connections.subscribe(() => {});
