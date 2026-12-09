@@ -900,6 +900,38 @@ export class HonkApi implements DashboardApi {
           listeners_published: boolean | null;
           pname_support: string;
         };
+        platform?: {
+          os: string;
+          arch: string;
+          release?: string | null;
+          kernel_version?: string | null;
+          kernel_floor: string;
+          kernel_floor_met?: boolean | null;
+          page_size_bytes?: number | null;
+          btf_available: boolean;
+          btf_size_bytes?: number | null;
+          bpf_jit_enable?: number | null;
+          bpf_stats_enabled?: boolean | null;
+          cgroup_v2_path?: string | null;
+          daens_netns_id?: number | null;
+          daens_netns_cookie?: number | null;
+          socket_ownership: {
+            mode: string;
+            active: boolean;
+            so_mark_conflict_mitigated: boolean;
+            detail?: string | null;
+          };
+          cgroup_hooks: Array<{
+            hook: string;
+            owner: string;
+            flags?: number | null;
+            multi_attach: boolean;
+            program_ids: number[];
+            honk_attached: boolean;
+            status: string;
+            error?: string | null;
+          }>;
+        };
         udp_trace?: {
           enabled: boolean;
           backend: string;
@@ -1103,6 +1135,40 @@ export class HonkApi implements DashboardApi {
             generationId: diag.policy.generation_id,
             listenersPublished: diag.policy.listeners_published,
             pnameSupport: diag.policy.pname_support,
+          }
+        : undefined,
+      platform: diag.platform
+        ? {
+            os: diag.platform.os,
+            arch: diag.platform.arch,
+            release: diag.platform.release ?? null,
+            kernelVersion: diag.platform.kernel_version ?? null,
+            kernelFloor: diag.platform.kernel_floor,
+            kernelFloorMet: diag.platform.kernel_floor_met ?? null,
+            pageSizeBytes: diag.platform.page_size_bytes ?? null,
+            btfAvailable: diag.platform.btf_available,
+            btfSizeBytes: diag.platform.btf_size_bytes ?? null,
+            bpfJitEnable: diag.platform.bpf_jit_enable ?? null,
+            bpfStatsEnabled: diag.platform.bpf_stats_enabled ?? null,
+            cgroupV2Path: diag.platform.cgroup_v2_path ?? null,
+            daensNetnsId: diag.platform.daens_netns_id ?? null,
+            daensNetnsCookie: diag.platform.daens_netns_cookie ?? null,
+            socketOwnership: {
+              mode: diag.platform.socket_ownership.mode,
+              active: diag.platform.socket_ownership.active,
+              soMarkConflictMitigated: diag.platform.socket_ownership.so_mark_conflict_mitigated,
+              detail: diag.platform.socket_ownership.detail ?? null,
+            },
+            cgroupHooks: (diag.platform.cgroup_hooks ?? []).map((hook) => ({
+              hook: hook.hook,
+              owner: hook.owner,
+              flags: hook.flags ?? null,
+              multiAttach: hook.multi_attach,
+              programIds: hook.program_ids ?? [],
+              honkAttached: hook.honk_attached,
+              status: hook.status,
+              error: hook.error ?? null,
+            })),
           }
         : undefined,
       udpTrace: diag.udp_trace

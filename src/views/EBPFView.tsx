@@ -16,6 +16,7 @@ function datapathTone(state: string): DelayTone {
     case "active":
     case "healthy":
     case "attached":
+    case "coexisting":
     case "normal":
     case "pass":
       return "good";
@@ -24,11 +25,15 @@ function datapathTone(state: string): DelayTone {
     case "detached":
     case "warning":
     case "unavailable":
+    case "absent":
     case "fail":
       return "medium";
     case "degraded":
+    case "conflict":
     case "error":
       return "bad";
+    case "netd_managed":
+    case "skipped_by_policy":
     default:
       return "neutral";
   }
@@ -38,6 +43,43 @@ function badgeToneForState(state: string): "good" | "medium" | "danger" | "neutr
   const tone = datapathTone(state);
   if (tone === "bad") return "danger";
   return tone;
+}
+
+function formatBytesCompact(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined) return "unknown";
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  if (bytes >= 1024) {
+    return `${Math.round(bytes / 1024)} KB`;
+  }
+  return `${bytes} B`;
+}
+
+function formatBpfJit(value: number | null | undefined): string {
+  if (value === null || value === undefined) return "unknown";
+  switch (value) {
+    case 0:
+      return "disabled (0)";
+    case 1:
+      return "enabled (1)";
+    case 2:
+      return "debug (2)";
+    default:
+      return String(value);
+  }
+}
+
+function badgeToneForSelection(sel: NonNullable<HonkDatapathDiagnostics["backendSelections"]>[number]): "good" | "medium" | "danger" | "neutral" {
+  if (sel.active) return "good";
+  if (sel.error) return "danger";
+  if (sel.stage === "skipped_by_policy" || sel.selected === "netd_managed") {
+    return "neutral";
+  }
+  if (sel.probed === "unknown" || sel.stage === "unprobed") {
+    return "neutral";
+  }
+  return "medium";
 }
 
 function parseIsoMs(iso: string | null | undefined): number | null {
@@ -253,6 +295,91 @@ function DiagnosticsBody(props: {
         </div>
       </Card>
 
+      {data.platform && (
+        <Card icon="memory" title={t("Kernel & Platform")} wide>
+          <div className={styles.healthCard}>
+            <div className={styles.badges}>
+              <Badge tone="neutral">{`${data.platform.os} · ${data.platform.arch}`}</Badge>
+              {data.platform.kernelVersion && (
+                <Badge
+                  tone={
+                    data.platform.kernelFloorMet === true
+                      ? "good"
+                      : data.platform.kernelFloorMet === false
+                        ? "danger"
+                        : "neutral"
+                  }
+                >
+                  {`${data.platform.kernelVersion} (floor >= ${data.platform.kernelFloor})`}
+                </Badge>
+              )}
+              {data.platform.pageSizeBytes !== null && data.platform.pageSizeBytes !== undefined && (
+                <Badge tone="neutral">{`page ${formatBytesCompact(data.platform.pageSizeBytes)}`}</Badge>
+              )}
+              <Badge tone={data.platform.btfAvailable ? "good" : "danger"}>
+                {data.platform.btfAvailable
+                  ? `BTF (${formatBytesCompact(data.platform.btfSizeBytes)})`
+                  : "BTF missing"}
+              </Badge>
+              <Badge tone={data.platform.socketOwnership.active ? "good" : "medium"}>
+                {`ownership: ${data.platform.socketOwnership.mode}`}
+              </Badge>
+              {data.platform.socketOwnership.soMarkConflictMitigated && (
+                <Badge tone="good">fwmark isolated</Badge>
+              )}
+            </div>
+            <div className={styles.summaryMetrics}>
+              {data.platform.release && (
+                <DataLine label={t("Kernel release")} value={data.platform.release} mono />
+              )}
+              <DataLine
+                label={t("Socket ownership")}
+                value={`${data.platform.socketOwnership.mode}${data.platform.socketOwnership.detail ? ` · ${data.platform.socketOwnership.detail}` : ""}`}
+                mono
+              />
+              <DataLine
+                label="BPF JIT / stats"
+                value={`${formatBpfJit(data.platform.bpfJitEnable)} · ${data.platform.bpfStatsEnabled === true ? "stats on" : data.platform.bpfStatsEnabled === false ? "stats off" : "stats unknown"}`}
+                mono
+              />
+              <DataLine
+                label="cgroup v2"
+                value={data.platform.cgroupV2Path ?? t("Unknown")}
+                mono
+              />
+              {(data.platform.daensNetnsId !== null && data.platform.daensNetnsId !== undefined) && (
+                <DataLine
+                  label="daens netns"
+                  value={`id ${data.platform.daensNetnsId}${data.platform.daensNetnsCookie !== null && data.platform.daensNetnsCookie !== undefined ? ` · cookie 0x${data.platform.daensNetnsCookie.toString(16)}` : ""}`}
+                  mono
+                />
+              )}
+            </div>
+            {data.platform.cgroupHooks.length > 0 && (
+              <div className={styles.itemList}>
+                {data.platform.cgroupHooks.map((hook) => (
+                  <div key={hook.hook} className={styles.item}>
+                    <div className={styles.itemTitle}>
+                      <span>{hook.hook}</span>
+                      <div className={styles.badges}>
+                        <Badge tone="neutral">{hook.owner}</Badge>
+                        <Badge tone={badgeToneForState(hook.status)}>{hook.status}</Badge>
+                      </div>
+                    </div>
+                    <DataLine
+                      label="Flags / Progs"
+                      value={`${hook.flags !== null && hook.flags !== undefined ? `0x${hook.flags.toString(16)}` : "-"}${hook.multiAttach ? " (ALLOW_MULTI)" : hook.flags !== null && hook.flags !== undefined ? " (SINGLE)" : ""} · ${hook.programIds.length > 0 ? `[${hook.programIds.join(", ")}]` : "[]"}`}
+                      mono
+                    />
+                    {hook.error && <div className={styles.warningInline}>{hook.error}</div>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </Card>
+      )}
+
       {data.backendSelections && data.backendSelections.length > 0 && (
         <Card icon="tune" title={t("Backend Selections")} wide>
           <div className={styles.itemList}>
@@ -262,19 +389,7 @@ function DiagnosticsBody(props: {
                   <span>{sel.subsystem}</span>
                   <div className={styles.badges}>
                     {sel.verified && <Badge tone="good">verified</Badge>}
-                    <Badge
-                      tone={
-                        sel.active
-                          ? "good"
-                          : sel.error
-                            ? "danger"
-                            : sel.probed === "unknown" || sel.stage === "unprobed"
-                              ? "neutral"
-                              : "medium"
-                      }
-                    >
-                      {sel.selected}
-                    </Badge>
+                    <Badge tone={badgeToneForSelection(sel)}>{sel.selected}</Badge>
                   </div>
                 </div>
                 <DataLine label="Configured" value={sel.configured} mono />

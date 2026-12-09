@@ -840,6 +840,9 @@ export const TRANSLATIONS = {
   "Programs": { "zh-Hans": "内核程序", "zh-Hant": "核心程式", "fa": "برنامه‌ها", "ru": "Программы" },
   "No loaded programs": { "zh-Hans": "未加载程序", "zh-Hant": "未載入程式", "fa": "برنامه‌ای بارگذاری نشده است", "ru": "Нет загруженных программ" },
   "Pinned": { "zh-Hans": "已固定", "zh-Hant": "已固定", "fa": "سنجاق‌شده", "ru": "Закреплено" },
+  "Kernel & Platform": { "zh-Hans": "内核与平台特性", "zh-Hant": "核心與平台特性", "fa": "هسته و پلتفرم", "ru": "Ядро и платформа" },
+  "Kernel release": { "zh-Hans": "内核版本", "zh-Hant": "核心版本", "fa": "نسخه هسته", "ru": "Версия ядра" },
+  "Socket ownership": { "zh-Hans": "套接字归属", "zh-Hant": "通訊端歸屬", "fa": "مالکیت سوکت", "ru": "Принадлежность сокета" },
   "Clear override": { "zh-Hans": "清除覆盖", "zh-Hant": "清除覆寫", "fa": "پاک کردن جایگزینی", "ru": "Сбросить переопределение" },
   "Reauthenticate": { "zh-Hans": "重新认证", "zh-Hant": "重新認證", "fa": "احراز هویت مجدد", "ru": "Повторная аутентификация" },
 } as const satisfies Record<string, Record<TranslatedLanguage, string | PluralForms>>;

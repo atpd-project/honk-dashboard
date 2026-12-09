@@ -335,7 +335,7 @@ describe("HonkApi", () => {
       }
       if (url.includes("/api/v1/x-honk/datapath/diagnostics")) {
         return jsonResponse({
-          schema_version: 2,
+          schema_version: 3,
           observed_at: "2026-12-08T01:02:03Z",
           instance_id: "inst-1",
           detail: "summary",
@@ -358,6 +358,40 @@ describe("HonkApi", () => {
             generation_id: "inst-1:datapath:1",
             listeners_published: true,
             pname_support: "unavailable",
+          },
+          platform: {
+            os: "android",
+            arch: "aarch64",
+            release: "6.12.38-android16",
+            kernel_version: "6.12.38",
+            kernel_floor: "6.1.0",
+            kernel_floor_met: true,
+            page_size_bytes: 4096,
+            btf_available: true,
+            btf_size_bytes: 7200927,
+            bpf_jit_enable: 1,
+            bpf_stats_enabled: false,
+            cgroup_v2_path: "/sys/fs/cgroup",
+            daens_netns_id: 0,
+            daens_netns_cookie: 4096,
+            socket_ownership: {
+              mode: "sk_storage",
+              active: true,
+              so_mark_conflict_mitigated: true,
+              detail: "ANDROID_SOCKET_OWNERSHIP + SOCKET_IDENTITY (sk_storage)",
+            },
+            cgroup_hooks: [
+              {
+                hook: "sock_ops",
+                owner: "honk",
+                flags: 2,
+                multi_attach: true,
+                program_ids: [91],
+                honk_attached: true,
+                status: "attached",
+                error: null,
+              },
+            ],
           },
           udp_trace: {
             enabled: true,
@@ -483,7 +517,10 @@ describe("HonkApi", () => {
     });
 
     const diag = api.ebpfDiagnostics.getSnapshot().data;
-    expect(diag?.schemaVersion).toBe(2);
+    expect(diag?.schemaVersion).toBe(3);
+    expect(diag?.platform?.os).toBe("android");
+    expect(diag?.platform?.socketOwnership.mode).toBe("sk_storage");
+    expect(diag?.platform?.cgroupHooks[0]?.status).toBe("attached");
     expect(diag?.mapHealth?.observable).toBe(1);
     expect(diag?.udpTrace?.backend).toBe("kprobe_kretprobe");
     expect(diag?.janitor?.cadenceMode).toBe("steady_60s");

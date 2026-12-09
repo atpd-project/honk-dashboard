@@ -272,6 +272,43 @@ export interface HonkDatapathSummary {
   errors: Array<{ code: string; message: string }>;
 }
 
+export interface HonkSocketOwnershipDiagnostics {
+  mode: string;
+  active: boolean;
+  soMarkConflictMitigated: boolean;
+  detail?: string | null;
+}
+
+export interface HonkCgroupHookObservation {
+  hook: string;
+  owner: string;
+  flags?: number | null;
+  multiAttach: boolean;
+  programIds: number[];
+  honkAttached: boolean;
+  status: string;
+  error?: string | null;
+}
+
+export interface HonkKernelPlatformDiagnostics {
+  os: string;
+  arch: string;
+  release?: string | null;
+  kernelVersion?: string | null;
+  kernelFloor: string;
+  kernelFloorMet?: boolean | null;
+  pageSizeBytes?: number | null;
+  btfAvailable: boolean;
+  btfSizeBytes?: number | null;
+  bpfJitEnable?: number | null;
+  bpfStatsEnabled?: boolean | null;
+  cgroupV2Path?: string | null;
+  daensNetnsId?: number | null;
+  daensNetnsCookie?: number | null;
+  socketOwnership: HonkSocketOwnershipDiagnostics;
+  cgroupHooks: HonkCgroupHookObservation[];
+}
+
 export interface HonkDatapathDiagnostics {
   schemaVersion?: number;
   observedAt: string;
@@ -302,6 +339,7 @@ export interface HonkDatapathDiagnostics {
     listenersPublished: boolean | null;
     pnameSupport: string;
   };
+  platform?: HonkKernelPlatformDiagnostics;
   udpTrace?: {
     enabled: boolean;
     backend: string;
